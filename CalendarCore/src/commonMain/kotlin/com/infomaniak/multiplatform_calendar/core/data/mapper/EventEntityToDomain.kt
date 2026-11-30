@@ -22,7 +22,9 @@ import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventEntity
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.Calendar
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Event
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventColors
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventContentData
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventSourceColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.IcalDateValue
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrenceRule.RecurrenceRule
@@ -52,14 +54,24 @@ internal fun EventContentEntity.toDomain(
     recurrenceRule: RecurrenceRule? = null,
     rDates: List<IcalDateValue> = emptyList(),
     exDates: List<IcalDateValue> = emptyList(),
-): Event {
+): Event = Event(
+    masterEventId = masterEventId,
+    occurrenceId = occurrenceId,
+    calendarId = calendar.id,
+    accountId = calendar.accountId,
+    content = toContent(recurrenceRule = recurrenceRule, rDates = rDates, exDates = exDates),
+    colors = EventColors.from(colorArgb, calendar.colors.sourceColor),
+    canEdit = calendar.accessLevel.canWrite,
+)
+
+internal fun EventContentEntity.toContent(
+    recurrenceRule: RecurrenceRule? = null,
+    rDates: List<IcalDateValue> = emptyList(),
+    exDates: List<IcalDateValue> = emptyList(),
+): EventContentData {
     val organizer = organizer?.toDomain()
     val attendees = attendees.map { it.toDomain(isOrganizer = it.email == organizer?.email) }
-    return Event(
-        masterEventId = masterEventId,
-        occurrenceId = occurrenceId,
-        calendarId = calendar.id,
-        accountId = calendar.accountId,
+    return EventContentData(
         title = summary,
         description = description?.removeMarkedBlocks()?.ifBlank { null },
         location = toLocation(),
@@ -73,8 +85,7 @@ internal fun EventContentEntity.toDomain(
         lastModified = lastModified?.toInstant(TimeZone.UTC),
         attendees = attendees,
         organizer = organizer,
-        colors = EventColors.from(colorArgb, calendar.colors.sourceColor),
-        canEdit = calendar.accessLevel.canWrite,
+        color = colorArgb?.let(::EventSourceColor),
         alarms = alarms.toDomain(),
     )
 }

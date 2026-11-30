@@ -20,6 +20,7 @@ package com.infomaniak.multiplatform_calendar.core.localization
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toDomainEventWithOverrides
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Event
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventContentData
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventBounds
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventColors
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
@@ -171,10 +172,12 @@ class RecurrenceLocalizationResourceTest {
         val occurrenceStart = LocalDateTime(2026, 10, 2, 18, 30)
         val occurrence = master.copy(
             recurrenceMasterBounds = master.timing.bounds,
-            timing = master.timing.copy(
-                bounds = EventBounds.Zoned(
-                    start = ZonedWallClock(occurrenceStart, zone),
-                    end = ZonedWallClock(LocalDateTime(2026, 10, 2, 19, 30), zone),
+            content = master.content.copy(
+                timing = master.timing.copy(
+                    bounds = EventBounds.Zoned(
+                        start = ZonedWallClock(occurrenceStart, zone),
+                        end = ZonedWallClock(LocalDateTime(2026, 10, 2, 19, 30), zone),
+                    ),
                 ),
             ),
         )
@@ -234,7 +237,7 @@ class RecurrenceLocalizationResourceTest {
     @Test
     fun eventLocalization_withoutRuleReturnsNullEvenWithRDates() = runTest {
         val event = eventWithRule(rule = null, zone = TimeZone.UTC)
-        val rDateOnly = event.copy(timing = event.timing.copy(rDates = listOf(IcalDateValue.AllDay(LocalDate(2026, 10, 1)))))
+        val rDateOnly = event.copy(content = event.content.copy(timing = event.timing.copy(rDates = listOf(IcalDateValue.AllDay(LocalDate(2026, 10, 1))))))
 
         assertNull(rDateOnly.toLocalizedRecurrenceString())
     }
@@ -244,13 +247,15 @@ class RecurrenceLocalizationResourceTest {
         occurrenceId = OccurrenceId.Master(EventId("event://recurrence-localization")),
         calendarId = CalendarId("calendar://test"),
         accountId = AccountId(1L),
-        title = "Test",
-        timing = EventTiming(
-            bounds = EventBounds.Zoned(
-                start = ZonedWallClock(start, zone),
-                end = ZonedWallClock(LocalDateTime(2026, 9, 30, 19, 30), TimeZone.UTC),
+        content = EventContentData(
+            title = "Test",
+            timing = EventTiming(
+                bounds = EventBounds.Zoned(
+                    start = ZonedWallClock(start, zone),
+                    end = ZonedWallClock(LocalDateTime(2026, 9, 30, 19, 30), TimeZone.UTC),
+                ),
+                recurrenceRule = rule,
             ),
-            recurrenceRule = rule,
         ),
         colors = EventColors.from(eventSourceColor = 0xFF2196F3.toInt(), calendarSourceColor = 0xFF2196F3.toInt()),
         canEdit = true,

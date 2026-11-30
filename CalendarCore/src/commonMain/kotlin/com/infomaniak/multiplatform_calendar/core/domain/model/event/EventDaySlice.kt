@@ -18,6 +18,8 @@
 package com.infomaniak.multiplatform_calendar.core.domain.model.event
 
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventDaySlice.Companion.MIDNIGHT
+import com.infomaniak.multiplatform_calendar.core.extensions.DAYS_PER_WEEK
+import com.infomaniak.multiplatform_calendar.core.extensions.startOfWeek
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.datetime.DateTimeUnit
@@ -206,13 +208,9 @@ private fun EventSummary.lastGroupedDay(day: LocalDate, to: LocalDate, grouping:
     when (grouping) {
         MultiDayGrouping.None -> day
         MultiDayGrouping.UntimedEvents -> if (timing.isAllDay) to else day
-        is MultiDayGrouping.AllEvents -> {
-            val daysSinceWeekStart = (day.dayOfWeek.ordinal - grouping.weekStart.ordinal).mod(DAYS_PER_WEEK)
-            minOf(to, day.plus(DAYS_PER_WEEK - 1 - daysSinceWeekStart, DateTimeUnit.DAY))
-        }
+        is MultiDayGrouping.AllEvents ->
+            minOf(to, day.startOfWeek(grouping.weekStart).plus(DAYS_PER_WEEK - 1, DateTimeUnit.DAY))
     }
-
-private const val DAYS_PER_WEEK = 7
 
 /**
  * Sorts slices within a single day: longest span first, then all-day, then timed by start time;

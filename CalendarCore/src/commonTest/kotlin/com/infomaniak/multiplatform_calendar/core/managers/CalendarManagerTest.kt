@@ -27,16 +27,19 @@ import com.infomaniak.multiplatform_calendar.core.data.repository.AccountReposit
 import com.infomaniak.multiplatform_calendar.core.data.repository.CalendarRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.EventRepository
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.ImportOutcome
 import com.infomaniak.multiplatform_calendar.core.managers.utils.SdkCaller
 import com.infomaniak.multiplatform_calendar.core.repository.event.FakeBookableResourceLookup
 import com.infomaniak.multiplatform_calendar.core.repository.event.FakeCaldavClient
 import com.infomaniak.multiplatform_calendar.core.repository.event.FakeContactsLookup
+import com.infomaniak.multiplatform_calendar.core.repository.event.remoteDavEvent
 import com.infomaniak.multiplatform_calendar.core.utils.DatabaseProviderFactory
 import com.infomaniak.multiplatform_calendar.core.utils.SyncCoordinator
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.CalendarSyncRemoteSource
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.DavAccount
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavCalendar
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavDiscovery
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavEventRef
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventSyncDelta
 import com.infomaniak.multiplatform_calendar.meet.MeetManager
 import com.infomaniak.multiplatform_core.account.domain.model.AccountId
@@ -46,6 +49,7 @@ import com.infomaniak.multiplatform_core.organisations.data.local.entity.Organis
 import com.infomaniak.multiplatform_core.organisations.domain.model.OrganisationId
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import kotlin.test.assertIs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -236,6 +240,35 @@ class CalendarManagerTest : RobolectricTestsBase() {
 
         assertTrue(manager.isValidMeetRoomUrl(calendarId, "https://kmeet.infomaniak.com/room"))
         assertFalse(manager.isValidMeetRoomUrl(calendarId, "https://kmeet.infomaniakgroup.com/a21lZXQuaW5mb21hbmlha2dyb3VwLmNvbQ%3D%3D-room"))
+    }
+
+    @Test
+    fun importEvents_importsEachEventRegardlessOfTheOthers() = runTest {
+        val accountId = AccountId(44)
+        val calendarId = CalendarId("https://dav.example/calendars/import/")
+        val accountRepository = createAccountRepository()
+        accountRepository.storeCredentials(
+            accountId = accountId,
+            credentials = DavAccount(baseUrl = "https://dav.example", username = "user", password = "secret"),
+        )
+        database.calendarDao().upsert(
+            listOf(CalendarEntity(id = calendarId, accountId = accountId, displayName = "Import", color = null)),
+        )
+        val remote = FakeCaldavClient().apply {
+            splitEvents = listOf("failing", "imported").map { uid -> remoteDavEvent(icsData = uid).copy(uid = uid) }
+            createdRef = RemoteDavEventRef(url = "${calendarId.url}imported.ics", etag = "etag")
+            createFailures += IllegalStateException("Server error")
+        }
+        val manager = createManager(remote, accountRepository)
+        val events = manager.parseIcs("ics").events
+
+        val firstResults = manager.importEvents(events, calendarId)
+        val secondResults = manager.importEvents(events.filter { it.uid == "imported" }, calendarId)
+
+        assertEquals(listOf("failing", "imported"), firstResults.map { it.event.uid })
+        assertIs<ImportOutcome.Failed>(firstResults[0].outcome)
+        assertEquals(ImportOutcome.Imported, firstResults[1].outcome)
+        assertEquals(ImportOutcome.AlreadyImported, secondResults.single().outcome)
     }
 
     private fun createManager(

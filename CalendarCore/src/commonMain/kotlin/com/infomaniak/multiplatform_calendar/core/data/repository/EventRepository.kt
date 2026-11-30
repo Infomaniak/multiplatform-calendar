@@ -47,6 +47,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.Calendar
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.DotColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.AlarmListEdit
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.DateListEdit
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.ImportOutcome
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.ImportableEvent
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.MultiDayGrouping
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Event
@@ -130,6 +131,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -157,6 +160,8 @@ internal class EventRepository(
     private val contactsLookup: ContactsLookup,
     private val bookableResourceLookup: BookableResourceLookup,
 ) {
+
+    private val importMutex = Mutex()
 
     /**
      * The visible masters of the window, each with the overrides redefining one of its instances.
@@ -766,6 +771,16 @@ internal class EventRepository(
         val skippedCount = split.skippedDuplicateCount + split.unreadableCount + split.events.size - events.size
         return ParsedIcs(events.sortedBy { it.timing.startInstant(timeZone) }, skippedCount)
     }
+
+    /** Create [event] in [calendarId], unless an event with its UID exists by now. */
+    suspend fun importEvent(credentials: DavAccount, calendarId: CalendarId, event: ImportableEvent): ImportOutcome =
+        importMutex.withLock {
+            if (eventDao.getExistingUids(listOf(event.uid)).isNotEmpty()) return@withLock ImportOutcome.AlreadyImported
+            val ref = caldavClient.createEvent(credentials, calendarId.url, event.resource.icsData)
+            persistWrite(credentials, calendarId, written = event.resource, ref = ref)
+            calendarDao.ensureCalendarVisible(calendarId)
+            ImportOutcome.Imported
+        }
 
     private suspend fun getStoredEditData(occurrenceId: OccurrenceId): EventEditData? {
         val entity = eventDao.getEvent(occurrenceId.masterId) ?: return null

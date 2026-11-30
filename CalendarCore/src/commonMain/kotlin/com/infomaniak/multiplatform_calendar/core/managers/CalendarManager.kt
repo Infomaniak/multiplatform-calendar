@@ -30,6 +30,8 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.color.NamedColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Event
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventDaySlice
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventEditData
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.ImportOutcome
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.ImportResult
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.ImportableEvent
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.MeetRoom
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.MultiDayGrouping
@@ -436,7 +438,7 @@ public class CalendarManager internal constructor(
     }
 
     /**
-     * The events an iCalendar file holds, ready to be shown: one per `UID`,
+     * The events an iCalendar file holds, ready to be shown then handed to [importEvents]: one per `UID`,
      * a recurring event and its overrides being one, sorted by start in [timeZone].
      *
      * Events it can't read, and those repeating the `UID` of an earlier one, are left out and counted in
@@ -451,6 +453,29 @@ public class CalendarManager internal constructor(
             eventRepository.parseIcs(ics, timeZone)
         }
     }
+
+    /**
+     * Create [events] in [calendarId], keeping their UIDs, each one regardless of the others' outcome.
+     *
+     * An event whose UID exists in one of the calendars is left as it is.
+     */
+    @Throws(CancellationException::class, CalendarSdkException::class)
+    public suspend fun importEvents(events: List<ImportableEvent>, calendarId: CalendarId): List<ImportResult> =
+        withContext(Dispatchers.Default) {
+            val credentials = sdkCaller(operation = "read credentials of calendar $calendarId") {
+                getCredentialsForCalendar(calendarId)
+            }
+            events.map { event ->
+                val outcome = try {
+                    sdkCaller(operation = "import event ${event.uid} into calendar $calendarId") {
+                        eventRepository.importEvent(credentials, calendarId, event)
+                    }
+                } catch (error: CalendarSdkException) {
+                    ImportOutcome.Failed(error)
+                }
+                ImportResult(event, outcome)
+            }
+        }
 
     /**
      * Delete what [target] designates, as offered by

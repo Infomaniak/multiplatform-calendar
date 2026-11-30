@@ -18,16 +18,31 @@
 package com.infomaniak.multiplatform_calendar.core.repository.event
 
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventWithRawIcs
+import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.ImportOutcome
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceId
 import com.infomaniak.multiplatform_calendar.core.utils.upsert
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.DavAccount
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavEventRef
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 internal class EventRepositoryImportTest : EventRepositoryTestBase() {
+
+    private companion object {
+        val CREDENTIALS = DavAccount(baseUrl = "https://dav.example", username = "user", password = "secret")
+    }
 
     @Test
     fun parseIcs_mapsEachEvent() = runTest {
@@ -92,5 +107,61 @@ internal class EventRepositoryImportTest : EventRepositoryTestBase() {
     @Test
     fun parseIcs_withoutEvents_isEmpty() = runTest {
         assertTrue(repository.parseIcs("ics", TimeZone.UTC).events.isEmpty())
+    }
+
+    @Test
+    fun importEvent_createsTheResourceAndStoresIt() = runTest {
+        seedCalendar()
+        val eventUrl = "https://cal/main/imported.ics"
+        fakeCaldav.createdRef = RemoteDavEventRef(url = eventUrl, etag = "etag")
+        fakeCaldav.splitEvents = listOf(remoteDavEvent(icsData = "imported ics").copy(uid = "imported"))
+        val event = repository.parseIcs("ics", TimeZone.UTC).events.single()
+
+        val outcome = repository.importEvent(CREDENTIALS, CALENDAR_ID, event)
+
+        assertEquals(ImportOutcome.Imported, outcome)
+        assertEquals(listOf(CALENDAR_ID.url to "imported ics"), fakeCaldav.creates)
+        assertEquals("imported", eventDao().getEvent(EventId(eventUrl))?.uid)
+        assertEquals("imported ics", repository.getIcs(OccurrenceId.Master(EventId(eventUrl))))
+    }
+
+    @Test
+    fun importEvent_whenItsUidIsStoredMeanwhile_leavesItAsItIs() = runTest {
+        seedCalendar()
+        fakeCaldav.splitEvents = listOf(remoteDavEvent(icsData = "ics").copy(uid = "uid-stored-meanwhile"))
+        val event = repository.parseIcs("ics", TimeZone.UTC).events.single()
+        val stored = dailyMasterEntity(EventId("https://cal/main/stored.ics"), CALENDAR_ID).copy(uid = event.uid)
+        eventDao().upsert(listOf(EventWithRawIcs(stored, rawIcs = "")))
+
+        val outcome = repository.importEvent(CREDENTIALS, CALENDAR_ID, event)
+
+        assertEquals(ImportOutcome.AlreadyImported, outcome)
+        assertTrue(fakeCaldav.creates.isEmpty())
+    }
+
+    @Test
+    fun importEvent_whileTheSameEventIsBeingImported_waitsThenLeavesItAsItIs() = runTest {
+        val otherCalendarId = CalendarId("calendar://other")
+        seedCalendar()
+        seedCalendar(calendarId = otherCalendarId)
+        fakeCaldav.createdRef = RemoteDavEventRef(url = "https://cal/main/imported.ics", etag = "etag")
+        fakeCaldav.splitEvents = listOf(remoteDavEvent(icsData = "ics").copy(uid = "imported"))
+        val event = repository.parseIcs("ics", TimeZone.UTC).events.single()
+        val firstIsCreating = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        fakeCaldav.onCreate = {
+            firstIsCreating.complete(Unit)
+            releaseFirst.await()
+        }
+
+        val first = async(Dispatchers.Default) { repository.importEvent(CREDENTIALS, CALENDAR_ID, event) }
+        firstIsCreating.await()
+        val second = async(Dispatchers.Default) { repository.importEvent(CREDENTIALS, otherCalendarId, event) }
+        withContext(Dispatchers.Default) { delay(100.milliseconds) }
+        releaseFirst.complete(Unit)
+
+        assertEquals(ImportOutcome.Imported, first.await())
+        assertEquals(ImportOutcome.AlreadyImported, second.await())
+        assertEquals(listOf(CALENDAR_ID.url to "ics"), fakeCaldav.creates)
     }
 }

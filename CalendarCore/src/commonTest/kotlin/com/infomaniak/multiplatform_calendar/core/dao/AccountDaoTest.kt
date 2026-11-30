@@ -114,6 +114,7 @@ class AccountDaoTest : RobolectricTestsBase() {
     ) = EventEntity(
         id = eventId,
         calendarId = calendarId,
+        uid = "uid",
         content = EventContentEntity(
             summary = "Summary ${eventId.url}",
             timing = EventTimingEntity(

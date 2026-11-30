@@ -157,6 +157,7 @@ internal class EventRepositoryDotColorsTest : EventRepositoryTestBase() {
         val master = EventEntity(
             id = EventId("event://colors-rrule"),
             calendarId = calendarId,
+            uid = "uid",
             content = EventContentEntity(
                 summary = "Daily recurring",
                 timing = timing,
@@ -502,6 +503,7 @@ internal class EventRepositoryDotColorsTest : EventRepositoryTestBase() {
     ): EventEntity = EventEntity(
         id = id,
         calendarId = calendarId,
+        uid = "uid",
         content = EventContentEntity(
             summary = id.url,
             timing = EventTimingEntity(
@@ -525,6 +527,7 @@ internal class EventRepositoryDotColorsTest : EventRepositoryTestBase() {
     ): EventEntity = EventEntity(
         id = id,
         calendarId = calendarId,
+        uid = "uid",
         content = EventContentEntity(
             summary = id.url,
             timing = EventTimingEntity(

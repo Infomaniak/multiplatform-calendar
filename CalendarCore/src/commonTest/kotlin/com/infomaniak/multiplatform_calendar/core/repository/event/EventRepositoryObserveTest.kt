@@ -112,6 +112,7 @@ internal class EventRepositoryObserveTest : EventRepositoryTestBase() {
         val master = EventEntity(
             id = EventId("event://daily"),
             calendarId = CALENDAR_ID,
+            uid = "uid",
             content = EventContentEntity(
                 summary = "Daily 10-11",
                 timing = EventTimingEntity(
@@ -531,6 +532,7 @@ internal class EventRepositoryObserveTest : EventRepositoryTestBase() {
         val master = EventEntity(
             id = EventId("event://all-day"),
             calendarId = CALENDAR_ID,
+            uid = "uid",
             content = EventContentEntity(
                 summary = "All-day daily",
                 timing = timing,
@@ -581,6 +583,7 @@ internal class EventRepositoryObserveTest : EventRepositoryTestBase() {
         val event = EventEntity(
             id = EventId("event://three-days"),
             calendarId = CALENDAR_ID,
+            uid = "uid",
             content = EventContentEntity(summary = "Three days", timing = timing),
             etag = "1",
         )
@@ -618,6 +621,7 @@ internal class EventRepositoryObserveTest : EventRepositoryTestBase() {
         val event = EventEntity(
             id = EventId("event://four-days"),
             calendarId = CALENDAR_ID,
+            uid = "uid",
             content = EventContentEntity(summary = "Four days", timing = timing),
             etag = "1",
         )
@@ -803,6 +807,7 @@ internal class EventRepositoryObserveTest : EventRepositoryTestBase() {
         return EventEntity(
             id = EventId("event://floating"),
             calendarId = calendarId,
+            uid = "uid",
             content = EventContentEntity(
                 summary = "Floating 10-11",
                 timing = EventTimingEntity(

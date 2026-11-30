@@ -438,6 +438,7 @@ internal class EventRepositoryCreateUpdateTest : EventRepositoryTestBase() {
     private fun richEvent(id: EventId, calendarId: CalendarId, etag: String): EventEntity = EventEntity(
         id = id,
         calendarId = calendarId,
+        uid = "uid",
         content = EventContentEntity(
             summary = "Original",
             timing = EventTimingEntity(

@@ -18,6 +18,7 @@
 package com.infomaniak.multiplatform_calendar.core.repository
 
 import androidx.room3.useReaderConnection
+import androidx.room3.useWriterConnection
 import com.infomaniak.multiplatform_calendar.core.RobolectricTestsBase
 import com.infomaniak.multiplatform_calendar.core.data.local.CalendarDatabase
 import com.infomaniak.multiplatform_calendar.core.data.local.CalendarTypeConverters
@@ -405,6 +406,35 @@ class CalendarRepositoryTest : RobolectricTestsBase() {
         assertEquals(listOf(firstChanged.url, secondChanged.url).sorted(), storedIds)
         assertEquals("token-3", database.calendarDao().findById(calendarId)?.syncToken)
         assertEquals(3, remote.syncCollectionCallsByCalendar[calendarUrl])
+    }
+
+    @Test
+    fun syncEvents_refetchesEventsWithoutUidOnceTheMigrationResetTheSyncToken() = runTest {
+        val accountId = AccountId(32)
+        database.accountDao().insert(AccountEntity(accountId))
+        val calendarUrl = "https://dav.example/cal/missing-uid/"
+        val calendarId = CalendarId(calendarUrl)
+        val event = remoteEvent(url = "${calendarUrl}event.ics", uid = "uid-event")
+        val remote = FakeCalendarSyncRemoteSource(
+            calendars = listOf(RemoteDavCalendar(url = calendarUrl, displayName = "Cal")),
+        ).apply {
+            syncCollectionHandler = { _, syncToken ->
+                val changes = listOf(RemoteEventChangeRef(eventUrl = event.url, isDeleted = false))
+                RemoteEventSyncDelta(syncToken = "token", items = if (syncToken == null) changes else emptyList())
+            }
+            eventsByUrl[event.url] = event
+        }
+        val repository = repositoryWith(remote)
+        repository.syncEvents(accountId, fakeCredentials())
+        database.useWriterConnection { connection ->
+            connection.usePrepared("UPDATE events SET uid = '', etag = ''") { it.step() }
+            connection.usePrepared("UPDATE calendars SET syncToken = NULL") { it.step() }
+        }
+
+        repository.syncEvents(accountId, fakeCredentials())
+
+        assertEquals("uid-event", database.eventDao().getEvent(EventId(event.url))?.uid)
+        assertEquals("token", database.calendarDao().findById(calendarId)?.syncToken)
     }
 
     @Test

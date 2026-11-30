@@ -331,6 +331,7 @@ class EventEditMapperAlarmTest {
     private fun eventEntity(alarms: List<AlarmEntity>) = EventEntity(
         id = EventId("https://cal/tests/1.ics"),
         calendarId = calendarId,
+        uid = "uid",
         content = EventContentEntity(
             summary = "Test",
             timing = EventTimingEntity(

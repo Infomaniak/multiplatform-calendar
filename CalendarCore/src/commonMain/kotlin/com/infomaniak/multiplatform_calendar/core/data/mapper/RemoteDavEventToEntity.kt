@@ -66,6 +66,7 @@ internal fun RemoteDavEvent.toEntity(
     return EventEntity(
         id = EventId(url),
         calendarId = calendarId,
+        uid = uid,
         content = contentEntity,
         rrule = recurrence.rule,
         rDates = recurrence.rDates,

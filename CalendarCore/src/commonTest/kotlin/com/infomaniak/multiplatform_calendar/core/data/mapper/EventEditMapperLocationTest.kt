@@ -115,6 +115,7 @@ class EventEditMapperLocationTest {
     private fun eventEntity(location: String?, bookableUuid: String? = null) = EventEntity(
         id = EventId("https://cal/tests/1.ics"),
         calendarId = calendarId,
+        uid = "uid",
         content = EventContentEntity(
             summary = "Test",
             timing = EventTimingEntity(

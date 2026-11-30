@@ -56,6 +56,14 @@ pub struct IcsSplit {
     pub unreadable_count: u32,
 }
 
+/// The recurrence properties to drop from an imported event, each unreadable by the app.
+#[derive(uniffi::Record)]
+pub struct ImportCleanup {
+    pub drops_rrule: bool,
+    pub drops_rdates: bool,
+    pub drops_exdates: bool,
+}
+
 /// Event resource with parsed iCalendar fields.
 #[derive(uniffi::Record)]
 pub struct EventEntry {

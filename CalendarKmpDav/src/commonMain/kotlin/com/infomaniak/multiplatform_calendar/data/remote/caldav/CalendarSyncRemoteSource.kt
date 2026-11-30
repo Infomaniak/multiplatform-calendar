@@ -25,6 +25,7 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavE
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventEdit
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventSyncDelta
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteIcsSplit
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteImportCleanup
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteVeventSeed
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceId
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteReplyScope
@@ -104,6 +105,13 @@ interface CalendarSyncRemoteSource {
     suspend fun splitIcs(icsData: String): RemoteIcsSplit
 
     /**
+     * Rewrite an event [splitIcs] gave so the app reads all of it and the server sends no invitation:
+     * drops the `RDATE`s of `VALUE=PERIOD` and the recurrence properties [cleanup] designates, and marks
+     * its `ORGANIZER` and `ATTENDEE`s `SCHEDULE-AGENT=CLIENT`. No network.
+     */
+    suspend fun prepareImportIcs(icsData: String, cleanup: RemoteImportCleanup): RemoteDavEvent
+
+    /**
      * Add — or replace — the VEVENT overriding the instance [recurrenceId] designates, inside the same
      * iCS as its master (RFC 5545 §3.8.4.4). Returns the whole resource reparsed (see [patchEventIcs]):
      * master, and every override including this one.
@@ -135,7 +143,6 @@ interface CalendarSyncRemoteSource {
     @Throws(CancellationException::class, CaldavBridgeException::class)
     suspend fun createEvent(credentials: DavAccount, calendarUrl: String, icsData: String): RemoteDavEventRef
 
-    /** Update an existing event (identified by its URL + etag for conflict detection). */
     @Throws(CancellationException::class, CaldavBridgeException::class)
     suspend fun updateEvent(credentials: DavAccount, eventUrl: String, etag: String, icsData: String): RemoteDavEventRef
 

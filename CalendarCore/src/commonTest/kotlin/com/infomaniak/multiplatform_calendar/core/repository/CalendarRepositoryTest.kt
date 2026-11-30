@@ -48,6 +48,7 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavE
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventChangeRef
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventEdit
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventSyncDelta
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteImportCleanup
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceId
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteReplyScope
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteVeventSeed
@@ -872,6 +873,7 @@ class CalendarRepositoryTest : RobolectricTestsBase() {
         override suspend fun patchEventIcs(icsData: String, edit: RemoteEventEdit) = error("not used")
         override suspend fun buildEventIcs(edit: RemoteEventEdit, seed: RemoteVeventSeed?) = error("not used")
         override suspend fun splitIcs(icsData: String) = error("not used")
+        override suspend fun prepareImportIcs(icsData: String, cleanup: RemoteImportCleanup) = error("not used")
         override suspend fun upsertOverrideIcs(
             icsData: String,
             recurrenceId: RemoteRecurrenceId,

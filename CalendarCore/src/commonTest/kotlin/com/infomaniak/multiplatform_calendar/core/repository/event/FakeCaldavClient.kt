@@ -30,6 +30,7 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavE
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventEdit
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventSyncDelta
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteIcsSplit
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteImportCleanup
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceChange
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceId
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteReplyScope
@@ -72,6 +73,9 @@ internal class FakeCaldavClient : CalendarSyncRemoteSource {
     var splitEvents: List<RemoteDavEvent> = emptyList()
     var splitDuplicateCount = 0
     var splitUnreadableCount = 0
+    val importCleanups = mutableListOf<RemoteImportCleanup>()
+    /** What preparing an import returns; null returns the split event holding the ICS. */
+    var prepareImport: ((icsData: String, cleanup: RemoteImportCleanup) -> RemoteDavEvent)? = null
     val overrideUpserts = mutableListOf<Pair<RemoteRecurrenceId, RemoteEventEdit>>()
     val replies = mutableListOf<Reply>()
     /** Every write in the order it was issued, for the tests that care about which one lands first. */
@@ -114,6 +118,12 @@ internal class FakeCaldavClient : CalendarSyncRemoteSource {
 
     override suspend fun splitIcs(icsData: String): RemoteIcsSplit =
         RemoteIcsSplit(splitEvents, skippedDuplicateCount = splitDuplicateCount, unreadableCount = splitUnreadableCount)
+
+    override suspend fun prepareImportIcs(icsData: String, cleanup: RemoteImportCleanup): RemoteDavEvent {
+        importCleanups += cleanup
+        val prepared = prepareImport?.invoke(icsData, cleanup) ?: splitEvents.first { it.icsData == icsData }
+        return prepared
+    }
 
     override suspend fun upsertOverrideIcs(
         icsData: String,

@@ -8,6 +8,7 @@
 // - calendars  → calendar discovery
 // - events     → event fetch/create/update/delete + iCalendar parsing
 // - import     → splitting an imported iCalendar file into one resource per event
+// - import_write → preparing an imported event
 //
 // Async & cancellation
 // --------------------
@@ -20,7 +21,7 @@
 // are best-effort: cancellation after the request is dispatched leaves the
 // server-side outcome undefined, and callers must re-sync to reconcile.
 //
-// Pure-CPU exports (`patch_event_ics`, `build_event_ics`, `set_participation_status`, `split_ics`) stay synchronous.
+// Pure-CPU exports (`patch_event_ics`, `build_event_ics`, `set_participation_status`, `split_ics`, `prepare_import_ics`) stay synchronous.
 
 uniffi::setup_scaffolding!();
 
@@ -38,6 +39,7 @@ mod props;
 mod calendars;
 mod events;
 mod import;
+mod import_write;
 
 #[cfg(test)]
 mod alarms_tests;
@@ -51,6 +53,8 @@ mod classification_tests;
 mod events_tests;
 #[cfg(test)]
 mod import_tests;
+#[cfg(test)]
+mod import_write_tests;
 #[cfg(test)]
 mod meet_room_tests;
 #[cfg(test)]

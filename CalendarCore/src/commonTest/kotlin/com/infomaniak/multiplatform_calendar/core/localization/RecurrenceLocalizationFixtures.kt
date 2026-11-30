@@ -59,6 +59,7 @@ internal fun overrideDomainWiringFixture(): OverrideDomainWiringFixture {
     val master = EventEntity(
         id = masterId,
         calendarId = calendarId,
+        uid = "uid",
         content = EventContentEntity(
             summary = "Master",
             timing = EventTimingEntity(

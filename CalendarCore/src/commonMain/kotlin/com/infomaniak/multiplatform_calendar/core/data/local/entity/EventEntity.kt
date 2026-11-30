@@ -17,6 +17,7 @@
  */
 package com.infomaniak.multiplatform_calendar.core.data.local.entity
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Embedded
 import androidx.room3.Entity
 import androidx.room3.ForeignKey
@@ -37,11 +38,12 @@ import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recur
             onDelete = ForeignKey.CASCADE,
         )
     ],
-    indices = [Index("calendarId"), Index("dtStartInstantMs"), Index("dtEndInstantMs")],
+    indices = [Index("calendarId"), Index("dtStartInstantMs"), Index("dtEndInstantMs"), Index("uid")],
 )
 internal data class EventEntity(
     @PrimaryKey val id: EventId,
     val calendarId: CalendarId,
+    @ColumnInfo(defaultValue = "") val uid: String,
     @Embedded val content: EventContentEntity,
     val rrule: RecurrenceRule? = null,
     val rDates: List<IcalDateValue> = emptyList(),

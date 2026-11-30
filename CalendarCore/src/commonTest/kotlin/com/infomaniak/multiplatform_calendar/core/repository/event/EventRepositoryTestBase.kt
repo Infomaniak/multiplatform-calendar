@@ -109,6 +109,7 @@ internal abstract class EventRepositoryTestBase : RobolectricTestsBase() {
         return EventEntity(
             id = eventId,
             calendarId = calendarId,
+            uid = "uid",
             content = EventContentEntity(
                 summary = "Daily 10-11",
                 timing = EventTimingEntity(
@@ -199,6 +200,7 @@ internal abstract class EventRepositoryTestBase : RobolectricTestsBase() {
         return EventEntity(
             id = eventId,
             calendarId = calendarId,
+            uid = "uid",
             content = EventContentEntity(
                 summary = "Daily recurring",
                 timing = timing,

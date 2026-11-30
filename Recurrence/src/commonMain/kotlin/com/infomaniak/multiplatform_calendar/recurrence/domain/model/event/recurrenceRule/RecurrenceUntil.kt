@@ -25,6 +25,7 @@ import com.infomaniak.multiplatform_calendar.recurrence.extensions.toICalLocalDa
 import com.infomaniak.multiplatform_calendar.recurrence.extensions.toICalUtcDateTime
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
@@ -38,13 +39,15 @@ import kotlin.time.Instant
 @Serializable
 public sealed interface RecurrenceUntil {
     @Serializable
+    @SerialName("com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrenceRule.RecurrenceUntil.DateOnly")
     public data class DateOnly(val date: LocalDate) : RecurrenceUntil
 
-    @OptIn(ExperimentalTime::class)
     @Serializable
+    @SerialName("com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrenceRule.RecurrenceUntil.DateTimeUtc")
     public data class DateTimeUtc(val instant: Instant) : RecurrenceUntil
 
     @Serializable
+    @SerialName("com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrenceRule.RecurrenceUntil.Floating")
     public data class Floating(val dateTime: LocalDateTime) : RecurrenceUntil
 }
 

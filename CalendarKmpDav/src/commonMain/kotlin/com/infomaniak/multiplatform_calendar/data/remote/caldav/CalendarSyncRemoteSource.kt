@@ -26,6 +26,7 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEven
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventSyncDelta
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteIcsSplit
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteImportCleanup
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteImportedEvent
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteVeventSeed
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceId
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteReplyScope
@@ -143,6 +144,14 @@ interface CalendarSyncRemoteSource {
     @Throws(CancellationException::class, CaldavBridgeException::class)
     suspend fun createEvent(credentials: DavAccount, calendarUrl: String, icsData: String): RemoteDavEventRef
 
+    /**
+     * Create an imported event at the URL its [uid] gives it, unless the calendar already holds a resource
+     * there or with that UID. Returns the event reparsed from [icsData].
+     */
+    @Throws(CancellationException::class, CaldavBridgeException::class)
+    suspend fun importEvent(credentials: DavAccount, calendarUrl: String, uid: String, icsData: String): RemoteImportedEvent
+
+    /** Update an existing event (identified by its URL + etag for conflict detection). */
     @Throws(CancellationException::class, CaldavBridgeException::class)
     suspend fun updateEvent(credentials: DavAccount, eventUrl: String, etag: String, icsData: String): RemoteDavEventRef
 

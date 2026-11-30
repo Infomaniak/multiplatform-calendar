@@ -48,6 +48,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.Calendar
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.DotColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.AlarmListEdit
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.DateListEdit
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.ImportOutcome
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.ImportableEvent
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.MultiDayGrouping
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Event
@@ -108,6 +109,7 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.CalendarSyncRemo
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.DavAccount
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavEvent
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavEventRef
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteImportedEvent
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceId
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteReplyScope
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteVeventSeed
@@ -133,6 +135,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -160,6 +164,8 @@ internal class EventRepository(
     private val contactsLookup: ContactsLookup,
     private val bookableResourceLookup: BookableResourceLookup,
 ) {
+
+    private val importMutex = Mutex()
 
     /**
      * The visible masters of the window, each with the overrides redefining one of its instances.
@@ -775,6 +781,25 @@ internal class EventRepository(
     private suspend fun prepareImport(event: RemoteDavEvent, alreadyImported: Boolean): ImportableEvent = with(crashReport) {
         caldavClient.prepareImportIcs(event.icsData, event.importCleanup()).toImportableEvent(alreadyImported)
     }
+
+    /**
+     * Create [event] in [calendarId], unless an event with its UID is stored by now or the calendar holds it.
+     * Once created on the server, it is imported even if storing it fails: the next sync brings it.
+     */
+    suspend fun importEvent(credentials: DavAccount, calendarId: CalendarId, event: ImportableEvent): ImportOutcome =
+        importMutex.withLock {
+            if (eventDao.getExistingUids(listOf(event.uid)).isNotEmpty()) return@withLock ImportOutcome.AlreadyImported
+            when (val imported = caldavClient.importEvent(credentials, calendarId.url, event.uid, event.icsData)) {
+                RemoteImportedEvent.AlreadyExists -> return@withLock ImportOutcome.AlreadyImported
+                is RemoteImportedEvent.Created -> {
+                    runCatching { persistWrite(credentials, calendarId, written = imported.event, ref = imported.ref) }
+                        .cancellable()
+                        .onFailure { crashReport.capture(message = "Store imported event ${event.uid}", exception = it) }
+                }
+            }
+            calendarDao.ensureCalendarVisible(calendarId)
+            ImportOutcome.Imported
+        }
 
     private suspend fun getStoredEditData(occurrenceId: OccurrenceId): EventEditData? {
         val entity = eventDao.getEvent(occurrenceId.masterId) ?: return null

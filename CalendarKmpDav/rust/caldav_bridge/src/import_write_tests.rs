@@ -1,4 +1,5 @@
-use crate::import_write::prepare_import_ics;
+use http::{Response, StatusCode};
+use crate::import_write::{is_already_held, prepare_import_ics, resource_name};
 use crate::models::ImportCleanup;
 
 const KEEP_ALL: ImportCleanup = ImportCleanup { drops_rrule: false, drops_rdates: false, drops_exdates: false };
@@ -56,4 +57,23 @@ fn applies_to_the_overrides_too() {
 
     assert_eq!(event.overrides.len(), 1);
     assert!(event.ics_data.contains("ATTENDEE;SCHEDULE-AGENT=CLIENT:mailto:jane@example.com"));
+}
+
+#[test]
+fn percent_encodes_the_uid_into_a_resource_name() {
+    assert_eq!(resource_name("a.b-c_d~1"), "a.b-c_d~1");
+    assert_eq!(resource_name("040000008200E0/x@y z"), "040000008200E0%2Fx%40y%20z");
+    assert_eq!(resource_name("é"), "%C3%A9");
+}
+
+#[test]
+fn reads_an_existing_resource_or_uid_as_already_held() {
+    let response = |status: StatusCode, body: &str| Response::builder().status(status).body(bytes::Bytes::from(body.to_string())).unwrap();
+    let uid_conflict = "<D:error xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\"><C:no-uid-conflict/></D:error>";
+
+    assert!(is_already_held(&response(StatusCode::PRECONDITION_FAILED, "")));
+    assert!(is_already_held(&response(StatusCode::FORBIDDEN, uid_conflict)));
+    assert!(is_already_held(&response(StatusCode::CONFLICT, uid_conflict)));
+    assert!(!is_already_held(&response(StatusCode::FORBIDDEN, "")));
+    assert!(!is_already_held(&response(StatusCode::CREATED, "")));
 }

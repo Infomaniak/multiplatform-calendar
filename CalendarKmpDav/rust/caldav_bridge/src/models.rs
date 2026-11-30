@@ -64,6 +64,14 @@ pub struct ImportCleanup {
     pub drops_exdates: bool,
 }
 
+/// Outcome of creating an imported event at the URL its `UID` gives it.
+#[derive(uniffi::Enum)]
+pub enum ImportedEvent {
+    Created { href: String, etag: String, event: EventEntry },
+    /// The calendar already holds a resource at that URL or with that `UID`.
+    AlreadyExists,
+}
+
 /// Event resource with parsed iCalendar fields.
 #[derive(uniffi::Record)]
 pub struct EventEntry {

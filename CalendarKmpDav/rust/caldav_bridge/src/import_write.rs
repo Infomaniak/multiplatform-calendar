@@ -1,11 +1,14 @@
 //! Writing an event split from an imported iCalendar file (see [`crate::import::split_ics`]).
 
+use fast_dav_rs::webdav::normalize_etag;
+use http::{Response, StatusCode};
 use icalendar::parser::unfold;
-use crate::error::CaldavError;
+use crate::client::{client, ensure_success};
+use crate::error::{map_fast_dav_error, CaldavError};
 use crate::events::reparse_edited;
 use crate::ical_components::VEVENT;
 use crate::import::{property_name, push_folded_line};
-use crate::models::{EventEntry, ImportCleanup};
+use crate::models::{DavAccount, EventEntry, ImportCleanup, ImportedEvent};
 
 /// Rewrite an imported event so the app reads all of it and the server sends no invitation: drops
 /// the `RDATE`s of `VALUE=PERIOD` and the recurrence properties [`ImportCleanup`] designates, and
@@ -42,6 +45,43 @@ pub fn prepare_import_ics(ics_data: &str, cleanup: ImportCleanup) -> Result<Even
         push_folded_line(&mut out, line);
     }
     reparse_edited(out, "PrepareImport")
+}
+
+/// Create `ics_data` at the URL `uid` gives it in `calendar_url`, unless that calendar already holds it.
+#[uniffi::export(async_runtime = "tokio")]
+pub async fn import_event(account: DavAccount, calendar_url: &str, uid: &str, ics_data: &str) -> Result<ImportedEvent, CaldavError> {
+    let event = reparse_edited(ics_data.to_string(), "Import")?;
+    let cli = client(&account)?;
+    let href = format!("{}/{}.ics", calendar_url.trim_end_matches('/'), resource_name(uid));
+    let resp = cli
+        .put_if_none_match(&href, bytes::Bytes::from(ics_data.as_bytes().to_vec()))
+        .await
+        .map_err(|error| map_fast_dav_error("Import", error))?;
+    if is_already_held(&resp) {
+        return Ok(ImportedEvent::AlreadyExists);
+    }
+    ensure_success("Import", &resp)?;
+    let etag = resp.headers().get("etag").and_then(|value| value.to_str().ok()).unwrap_or_default();
+    Ok(ImportedEvent::Created { href, etag: normalize_etag(etag), event })
+}
+
+/// `uid` percent-encoded but for RFC 3986 unreserved characters.
+pub(crate) fn resource_name(uid: &str) -> String {
+    uid.bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (byte as char).to_string(),
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
+}
+
+/// A resource already at the URL (`If-None-Match: *` failing), or holding the `UID` (RFC 4791 §5.3.2.1).
+pub(crate) fn is_already_held(resp: &Response<bytes::Bytes>) -> bool {
+    match resp.status() {
+        StatusCode::PRECONDITION_FAILED => true,
+        StatusCode::FORBIDDEN | StatusCode::CONFLICT => String::from_utf8_lossy(resp.body()).contains("no-uid-conflict"),
+        _ => false,
+    }
 }
 
 fn with_client_scheduling(line: &str) -> String {

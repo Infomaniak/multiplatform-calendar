@@ -8,7 +8,7 @@
 // - calendars  → calendar discovery
 // - events     → event fetch/create/update/delete + iCalendar parsing
 // - import     → splitting an imported iCalendar file into one resource per event
-// - import_write → preparing an imported event
+// - import_write → preparing and creating an imported event
 //
 // Async & cancellation
 // --------------------
@@ -17,7 +17,7 @@
 // `suspend fun` bindings and drives the async work on its own Tokio runtime;
 // cancelling the calling coroutine drops the Rust future, which drops the
 // underlying reqwest request. Reads (discover/fetch/query/sync) are fully
-// cancellable. Writes (update-calendar/create-event/update-event/delete-event)
+// cancellable. Writes (update-calendar/create-event/import-event/update-event/delete-event)
 // are best-effort: cancellation after the request is dispatched leaves the
 // server-side outcome undefined, and callers must re-sync to reconcile.
 //

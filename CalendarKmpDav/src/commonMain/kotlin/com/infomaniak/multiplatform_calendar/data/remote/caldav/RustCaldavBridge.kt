@@ -47,6 +47,7 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteOccu
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventAttachment
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteIcsSplit
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteImportCleanup
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteImportedEvent
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteOrganizerChange
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteOverrideRemoval
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceChange
@@ -78,6 +79,7 @@ import uniffi.caldav_bridge.EventOverrideEntry
 import uniffi.caldav_bridge.IcalDateValueEntry
 import uniffi.caldav_bridge.IcalDateValueKind
 import uniffi.caldav_bridge.ImportCleanup
+import uniffi.caldav_bridge.ImportedEvent
 import uniffi.caldav_bridge.InfomaniakAttachEntry
 import uniffi.caldav_bridge.NameChange
 import uniffi.caldav_bridge.OccurrenceSlot
@@ -99,6 +101,7 @@ import uniffi.caldav_bridge.calendarQueryTimerangeRefs as rustCalendarQueryTimer
 import uniffi.caldav_bridge.createEvent as rustCreateEvent
 import uniffi.caldav_bridge.deleteEvent as rustDeleteEvent
 import uniffi.caldav_bridge.discover as rustDiscover
+import uniffi.caldav_bridge.importEvent as rustImportEvent
 import uniffi.caldav_bridge.patchEventIcs as rustPatchEventIcs
 import uniffi.caldav_bridge.prepareImportIcs as rustPrepareImportIcs
 import uniffi.caldav_bridge.setParticipationStatus as rustSetParticipationStatus
@@ -302,6 +305,25 @@ internal class RustCaldavBridge(
                 throw e.toCaldavBridgeException("prepareImportIcs")
             }
         }
+
+    override suspend fun importEvent(
+        credentials: DavAccount,
+        calendarUrl: String,
+        uid: String,
+        icsData: String,
+    ): RemoteImportedEvent {
+        try {
+            return when (val imported = rustImportEvent(account = credentials.toRust(), calendarUrl, uid, icsData)) {
+                is ImportedEvent.Created -> RemoteImportedEvent.Created(
+                    ref = RemoteDavEventRef(url = imported.href, etag = imported.etag),
+                    event = imported.event.toRemoteEvent(),
+                )
+                ImportedEvent.AlreadyExists -> RemoteImportedEvent.AlreadyExists
+            }
+        } catch (e: CaldavException) {
+            throw e.toCaldavBridgeException("importEvent")
+        }
+    }
 
     override suspend fun upsertOverrideIcs(
         icsData: String,

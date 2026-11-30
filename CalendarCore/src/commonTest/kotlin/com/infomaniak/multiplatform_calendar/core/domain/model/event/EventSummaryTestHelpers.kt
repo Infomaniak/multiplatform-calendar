@@ -24,20 +24,20 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.
 internal fun Event.toSummary(accountEmails: List<String> = listOf("me@example.com")): EventSummary = EventSummary(
     occurrenceId = occurrenceId,
     calendarId = calendarId,
-    title = title,
-    location = (location as? Location.Place)?.text,
-    status = status,
+    title = content.title,
+    location = (content.location as? Location.Place)?.text,
+    status = content.status,
     colors = colors,
-    timing = timing,
-    hasAttendees = attendees.isNotEmpty(),
-    hasMeetRoom = !meetRoomUrl.isNullOrBlank(),
-    hasPlace = location is Location.Place,
-    isBookable = location is Location.BookableRoom,
-    isRecurring = isOccurrence || timing.hasRecurrenceSet(),
-    myStatus = attendees.firstOrNull { attendee ->
+    timing = content.timing,
+    hasAttendees = content.attendees.isNotEmpty(),
+    hasMeetRoom = !content.meetRoomUrl.isNullOrBlank(),
+    hasPlace = content.location is Location.Place,
+    isBookable = content.location is Location.BookableRoom,
+    isRecurring = isOccurrence || content.timing.hasRecurrenceSet(),
+    myStatus = content.attendees.firstOrNull { attendee ->
         accountEmails.any { it.equals(attendee.email, ignoreCase = true) }
     }?.status,
     canEdit = canEdit,
 )
 
-internal fun Event.toAlarmedEvent(): EventSummaryWithAlarms = EventSummaryWithAlarms(toSummary(), alarms)
+internal fun Event.toAlarmedEvent(): EventSummaryWithAlarms = EventSummaryWithAlarms(toSummary(), content.alarms)

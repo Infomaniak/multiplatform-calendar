@@ -35,6 +35,7 @@ import com.infomaniak.multiplatform_calendar.core.data.mapper.toDomainEventWithO
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toDomainWithAlarms
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toEditData
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toEntities
+import com.infomaniak.multiplatform_calendar.core.data.mapper.toImportableEvent
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toOccurrenceSlot
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toOverrideEdit
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toRemoteEdit
@@ -46,6 +47,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.Calendar
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.DotColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.AlarmListEdit
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.DateListEdit
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.ImportableEvent
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.MultiDayGrouping
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Event
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventDaySlice
@@ -60,6 +62,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventWithOv
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Location
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceTarget
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.ParsedIcs
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.ParticipationReply
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.ParticipationStatus
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.SeriesSplit
@@ -742,6 +745,28 @@ internal class EventRepository(
      */
     suspend fun getIcs(occurrenceId: OccurrenceId): String? = eventDao.getRawIcs(occurrenceId.masterId)
 
+    /** The events [ics] holds, one per UID, sorted by start in [timeZone]; those it can't read are left out. */
+    suspend fun parseIcs(ics: String, timeZone: TimeZone): ParsedIcs {
+        val split = caldavClient.splitIcs(ics)
+        if (split.unreadableCount > 0) {
+            crashReport.capture(
+                message = "Skip unreadable imported events",
+                data = mapOf("count" to split.unreadableCount.toString()),
+                level = CrashReportLevel.Warning,
+            )
+        }
+        val existingUids = split.events.map { it.uid }.chunked(UID_LOOKUP_BATCH_SIZE).flatMapTo(mutableSetOf()) {
+            eventDao.getExistingUids(it)
+        }
+        val events = split.events.mapNotNull { event ->
+            runCatching { with(crashReport) { event.toImportableEvent(alreadyImported = event.uid in existingUids) } }
+                .onFailure { crashReport.capture(message = "Skip imported event ${event.uid}", exception = it) }
+                .getOrNull()
+        }
+        val skippedCount = split.skippedDuplicateCount + split.unreadableCount + split.events.size - events.size
+        return ParsedIcs(events.sortedBy { it.timing.startInstant(timeZone) }, skippedCount)
+    }
+
     private suspend fun getStoredEditData(occurrenceId: OccurrenceId): EventEditData? {
         val entity = eventDao.getEvent(occurrenceId.masterId) ?: return null
         if (occurrenceId !is OccurrenceId.Recurrence) return entity.toEditData()
@@ -1281,6 +1306,7 @@ internal class EventRepository(
 
     companion object {
         private val EVENTS_FLOW_DEBOUNCE = 100.milliseconds
+        private const val UID_LOOKUP_BATCH_SIZE = 500
     }
 }
 

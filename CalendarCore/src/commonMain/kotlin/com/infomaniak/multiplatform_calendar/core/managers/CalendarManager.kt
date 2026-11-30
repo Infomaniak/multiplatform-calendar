@@ -30,10 +30,12 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.color.NamedColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Event
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventDaySlice
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventEditData
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.ImportableEvent
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.MeetRoom
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.MultiDayGrouping
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceTarget
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.ParsedIcs
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.ParticipationReply
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.AlarmAction
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.UpcomingAlarm
@@ -430,6 +432,23 @@ public class CalendarManager internal constructor(
     public suspend fun getIcs(occurrenceId: OccurrenceId): String? = withContext(Dispatchers.Default) {
         sdkCaller(operation = "read ICS of event $occurrenceId") {
             eventRepository.getIcs(occurrenceId)
+        }
+    }
+
+    /**
+     * The events an iCalendar file holds, ready to be shown: one per `UID`,
+     * a recurring event and its overrides being one, sorted by start in [timeZone].
+     *
+     * Events it can't read, and those repeating the `UID` of an earlier one, are left out and counted in
+     * [ParsedIcs.skippedCount]; a text that isn't iCalendar throws.
+     */
+    @Throws(CancellationException::class, CalendarSdkException::class)
+    public suspend fun parseIcs(
+        ics: String,
+        timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    ): ParsedIcs = withContext(Dispatchers.Default) {
+        sdkCaller(operation = "parse ICS") {
+            eventRepository.parseIcs(ics, timeZone)
         }
     }
 

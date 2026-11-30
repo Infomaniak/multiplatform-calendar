@@ -283,6 +283,19 @@ letters, digits and `-`, no query, fragment or trailing slash. Surrounding space
 then sends the iTIP `REPLY` to the organizer. `AllOccurrences` updates the master and every override listing the user,
 `ThisOccurrence` updates the occurrence's override and creates it if needed, and `ThisAndFollowing` is rejected.
 
+### ICS import
+
+`EventContent` is what an iCalendar event says, whether stored or not: `Event` and `ImportableEvent` both implement it.
+`CalendarManager.parseIcs(ics, timeZone)` reads an iCalendar file into a `ParsedIcs`: its `ImportableEvent`s, one per
+`UID` (a recurring event and its overrides make one), sorted by start, each `alreadyImported` when an event with that
+`UID` is stored in any calendar. Each `VCALENDAR` is read on its own, with its properties and `VTIMEZONE`s. Only the
+first master of a `UID` is kept; it and the events that can't be read are counted in `skippedCount`, the unreadable ones
+also reported to Sentry. An unreadable file throws `CalendarSdkException`; a VEVENT without `UID`, or with an empty one,
+gets one. `CalendarManager.importEvents(events, calendarId)` creates them on
+the server as they were read (`UID` and `VTIMEZONE`s kept, `METHOD` dropped) and returns an `ImportResult` per event:
+`Imported`, `AlreadyImported` or `Failed`, one failure not stopping the others. The `UID` of every event is stored in
+the indexed `events.uid` column.
+
 ### Contacts permissions
 
 `:Contacts` reads the device contacts but never requests the permission itself: until access is granted, only the
@@ -384,7 +397,7 @@ request.
   cancelling after the request has been dispatched to the server leaves the outcome
   **undefined** (the server may or may not have applied the change). Callers must
   re-sync to reconcile.
-- **Pure-CPU exports** (`patchEventIcs`, `buildEventIcs`, `setParticipationStatus`) stay synchronous and are
+- **Pure-CPU exports** (`patchEventIcs`, `buildEventIcs`, `setParticipationStatus`, `splitIcs`) stay synchronous and are
   wrapped in `withContext(Dispatchers.Default)` inside `RustCaldavBridge` so they
   never block the caller's thread.
 

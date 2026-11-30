@@ -24,6 +24,7 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavE
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavEventRef
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventEdit
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventSyncDelta
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteIcsSplit
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteVeventSeed
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceId
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteReplyScope
@@ -95,6 +96,12 @@ interface CalendarSyncRemoteSource {
      * represent. No network.
      */
     suspend fun buildEventIcs(edit: RemoteEventEdit, seed: RemoteVeventSeed? = null): RemoteDavEvent
+
+    /**
+     * Split an imported iCS into one event per UID, its [RemoteDavEvent.icsData] holding the resource to create.
+     * No network.
+     */
+    suspend fun splitIcs(icsData: String): RemoteIcsSplit
 
     /**
      * Add — or replace — the VEVENT overriding the instance [recurrenceId] designates, inside the same

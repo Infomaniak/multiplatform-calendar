@@ -45,6 +45,7 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteIcal
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteNameChange
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteOccurrenceSlot
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventAttachment
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteIcsSplit
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteOrganizerChange
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteOverrideRemoval
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceChange
@@ -98,6 +99,7 @@ import uniffi.caldav_bridge.deleteEvent as rustDeleteEvent
 import uniffi.caldav_bridge.discover as rustDiscover
 import uniffi.caldav_bridge.patchEventIcs as rustPatchEventIcs
 import uniffi.caldav_bridge.setParticipationStatus as rustSetParticipationStatus
+import uniffi.caldav_bridge.splitIcs as rustSplitIcs
 import uniffi.caldav_bridge.syncCollection as rustSyncCollection
 import uniffi.caldav_bridge.updateCalendar as rustUpdateCalendar
 import uniffi.caldav_bridge.updateEvent as rustUpdateEvent
@@ -269,6 +271,20 @@ internal class RustCaldavBridge(
                 throw e.toCaldavBridgeException("buildEventIcs")
             }
         }
+
+    override suspend fun splitIcs(icsData: String): RemoteIcsSplit = withContext(cpuDispatcher) {
+        try {
+            rustSplitIcs(icsData = icsData).let { split ->
+                RemoteIcsSplit(
+                    events = split.events.map { it.toRemoteEvent() },
+                    skippedDuplicateCount = split.skippedDuplicateCount.toInt(),
+                    unreadableCount = split.unreadableCount.toInt(),
+                )
+            }
+        } catch (e: CaldavException) {
+            throw e.toCaldavBridgeException("splitIcs")
+        }
+    }
 
     override suspend fun upsertOverrideIcs(
         icsData: String,

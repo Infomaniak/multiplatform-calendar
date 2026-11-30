@@ -29,6 +29,7 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavE
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavEventRef
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventEdit
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventSyncDelta
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteIcsSplit
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceChange
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceId
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteReplyScope
@@ -68,6 +69,9 @@ internal class FakeCaldavClient : CalendarSyncRemoteSource {
     /** What each build/override was seeded from, so the tests can assert the source ICS reaches the bridge. */
     val buildSeeds = mutableListOf<RemoteVeventSeed?>()
     val overrideSeeds = mutableListOf<RemoteVeventSeed?>()
+    var splitEvents: List<RemoteDavEvent> = emptyList()
+    var splitDuplicateCount = 0
+    var splitUnreadableCount = 0
     val overrideUpserts = mutableListOf<Pair<RemoteRecurrenceId, RemoteEventEdit>>()
     val replies = mutableListOf<Reply>()
     /** Every write in the order it was issued, for the tests that care about which one lands first. */
@@ -107,6 +111,9 @@ internal class FakeCaldavClient : CalendarSyncRemoteSource {
         calls += "build"
         return applyEdit?.invoke(patchedEvent, edit) ?: patchedEvent
     }
+
+    override suspend fun splitIcs(icsData: String): RemoteIcsSplit =
+        RemoteIcsSplit(splitEvents, skippedDuplicateCount = splitDuplicateCount, unreadableCount = splitUnreadableCount)
 
     override suspend fun upsertOverrideIcs(
         icsData: String,

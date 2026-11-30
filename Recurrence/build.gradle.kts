@@ -84,6 +84,5 @@ kotlin {
 }
 
 compose.resources {
-    publicResClass = true
     packageOfResClass = "com.infomaniak.multiplatform_calendar.recurrence.resources"
 }

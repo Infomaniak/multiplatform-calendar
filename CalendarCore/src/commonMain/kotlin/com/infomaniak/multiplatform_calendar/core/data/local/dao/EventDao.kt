@@ -285,6 +285,9 @@ internal abstract class EventDao {
     @Query("SELECT id FROM events WHERE calendarId = :calendarId AND id IN (:eventIds)")
     abstract suspend fun getExistingEventIds(calendarId: CalendarId, eventIds: List<EventId>): List<EventId>
 
+    @Query("SELECT DISTINCT uid FROM events WHERE uid IN (:uids)")
+    abstract suspend fun getExistingUids(uids: List<String>): List<String>
+
     @Query(
         """
         SELECT event.id, event.etag FROM events event

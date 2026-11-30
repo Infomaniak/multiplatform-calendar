@@ -254,6 +254,7 @@ class EventEntityToDomainTest {
     ) = EventEntity(
         id = EventId(id),
         calendarId = calendarId,
+        uid = "uid",
         content = EventContentEntity(
             summary = "Test",
             description = description,

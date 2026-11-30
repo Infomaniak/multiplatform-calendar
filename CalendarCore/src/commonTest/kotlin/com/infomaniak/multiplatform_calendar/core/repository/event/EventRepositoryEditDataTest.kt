@@ -334,6 +334,7 @@ internal class EventRepositoryEditDataTest : EventRepositoryTestBase() {
         return EventEntity(
             id = eventId,
             calendarId = calendarId,
+            uid = "uid",
             content = EventContentEntity(
                 summary = "Long night",
                 timing = EventTimingEntity(

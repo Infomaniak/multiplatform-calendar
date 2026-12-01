@@ -20,6 +20,7 @@ package com.infomaniak.multiplatform_core.appenvironment
 public sealed class InfomaniakService(public val subdomain: String) {
     public data object Api : InfomaniakService("api")
     public data object Calendar : InfomaniakService("calendar")
+    public data object KMeet : InfomaniakService("kmeet")
     public data object Mail : InfomaniakService("mail")
     public data object Sync : InfomaniakService("sync")
 }

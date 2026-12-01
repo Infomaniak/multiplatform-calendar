@@ -18,7 +18,6 @@
 package com.infomaniak.multiplatform_calendar.core.di
 
 import com.infomaniak.multiplatform_calendar.bookable_resources.data.remote.createBookableResourcesHttpClient
-import com.infomaniak.multiplatform_calendar.meet.data.remote.createMeetHttpClient
 import com.infomaniak.multiplatform_core.appenvironment.AppEnvironment
 import com.infomaniak.multiplatform_core.appenvironment.InfomaniakService
 import com.infomaniak.multiplatform_core.contacts.data.remote.createContactsHttpClient
@@ -35,7 +34,7 @@ import kotlin.native.HiddenFromObjC
 
 @OptIn(ExperimentalObjCRefinement::class)
 @HiddenFromObjC
-public enum class Api { Infomaniak, Contacts, Meet, BookableResources, Organisations }
+public enum class Api { Infomaniak, Contacts, BookableResources, Organisations }
 
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
@@ -55,12 +54,6 @@ public interface HttpClientsModule {
     @Provides
     private fun provideContactsHttpClient(appEnvironment: AppEnvironment): HttpClient =
         createContactsHttpClient(appEnvironment)
-
-    @HttpClientFor(Api.Meet)
-    @SingleIn(AppScope::class)
-    @Provides
-    private fun provideMeetHttpClient(appEnvironment: AppEnvironment): HttpClient =
-        createMeetHttpClient(appEnvironment)
 
     @HttpClientFor(Api.BookableResources)
     @SingleIn(AppScope::class)

@@ -169,7 +169,7 @@ class CalendarManagerTest : RobolectricTestsBase() {
             accountRepository = accountRepository,
             calendarRepository = calendarRepository,
             eventRepository = eventRepository,
-            meetManager = MeetManager(appEnvironment = AppEnvironment.Prod, crashReport = NoOpCrashReport),
+            meetManager = MeetManager(AppEnvironment.Prod),
             calendarBookableResourcesManager = CalendarBookableResourcesManager(
                 calendarRepository = calendarRepository,
                 database = database,

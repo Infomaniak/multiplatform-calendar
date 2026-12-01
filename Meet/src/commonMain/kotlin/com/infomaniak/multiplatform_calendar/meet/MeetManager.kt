@@ -17,57 +17,38 @@
  */
 package com.infomaniak.multiplatform_calendar.meet
 
-import com.infomaniak.multiplatform_calendar.meet.data.remote.MeetRemoteDataSource
-import com.infomaniak.multiplatform_calendar.meet.data.remote.createMeetHttpClient
-import com.infomaniak.multiplatform_calendar.meet.domain.model.exceptions.MeetErrorCause
-import com.infomaniak.multiplatform_calendar.meet.domain.model.exceptions.MeetException
-import com.infomaniak.multiplatform_calendar.meet.utils.MeetCaller
-import com.infomaniak.multiplatform_core.account.domain.model.AccessToken
-import com.infomaniak.multiplatform_core.account.domain.model.AccountId
-import com.infomaniak.multiplatform_core.account.utils.InMemoryAccountTokens
 import com.infomaniak.multiplatform_core.appenvironment.AppEnvironment
-import com.infomaniak.multiplatform_core.crashreport.CrashReport
-import io.ktor.client.HttpClient
-import kotlin.coroutines.cancellation.CancellationException
+import com.infomaniak.multiplatform_core.appenvironment.InfomaniakService
 import kotlin.experimental.ExperimentalObjCRefinement
 import kotlin.native.HiddenFromObjC
+import kotlin.uuid.Uuid
 
-public class MeetManager internal constructor(httpClient: HttpClient, crashReport: CrashReport) {
+public class MeetManager(private val appEnvironment: AppEnvironment) {
 
-    private val meetCaller = MeetCaller(crashReport)
-    private val remoteDataSource = MeetRemoteDataSource(httpClient)
-    private val tokenByAccount = InMemoryAccountTokens()
-
-    public constructor(appEnvironment: AppEnvironment, crashReport: CrashReport) : this(
-        httpClient = createMeetHttpClient(appEnvironment),
-        crashReport = crashReport,
-    )
-
+    /** Each call gives a new room, named like the ones kMeet creates. */
     @HostManagedMeetApi
     @OptIn(ExperimentalObjCRefinement::class)
     @HiddenFromObjC
-    @Throws(MeetException::class, CancellationException::class)
-    public suspend fun initAccount(accountId: AccountId, accessToken: AccessToken): Unit =
-        meetCaller { tokenByAccount.put(accountId, accessToken) }
+    public fun generateRoomUrl(): String = "https://${appEnvironment.hostOf(InfomaniakService.KMeet)}/${randomRoomName()}"
 
-    @HostManagedMeetApi
-    @OptIn(ExperimentalObjCRefinement::class)
-    @HiddenFromObjC
-    @Throws(MeetException::class, CancellationException::class)
-    public suspend fun removeAccount(accountId: AccountId): Unit = meetCaller { tokenByAccount.remove(accountId) }
+    /** Unbiased random letters, taken from a UUID's random bytes. */
+    private fun randomRoomName(): String = generateSequence {
+        Uuid.random().toByteArray().filterIndexed { index, _ -> index != UUID_VERSION_BYTE_INDEX && index != UUID_VARIANT_BYTE_INDEX }
+    }
+        .flatten()
+        .map { it.toInt() and 0xFF }
+        .filter { it < UNBIASED_BYTE_LIMIT }
+        .take(ROOM_NAME_LENGTH)
+        .map { 'a' + it % ALPHABET_SIZE }
+        .chunked(ROOM_NAME_GROUP_LENGTH) { it.joinToString("") }
+        .joinToString("-")
 
-    /** Each call creates a new kMeet room. */
-    @HostManagedMeetApi
-    @OptIn(ExperimentalObjCRefinement::class)
-    @HiddenFromObjC
-    @Throws(MeetException::class, CancellationException::class)
-    public suspend fun generateRoomUrl(accountId: AccountId): String = meetCaller {
-        val token = tokenByAccount.getToken(accountId) ?: throw MeetException(MeetErrorCause.AccountNotInitialized(accountId))
-        remoteDataSource.getMeetRoomUrl(token)
+    private companion object {
+        const val ALPHABET_SIZE = 26
+        const val UNBIASED_BYTE_LIMIT = 256 / ALPHABET_SIZE * ALPHABET_SIZE
+        const val ROOM_NAME_LENGTH = 16
+        const val ROOM_NAME_GROUP_LENGTH = 4
+        const val UUID_VERSION_BYTE_INDEX = 6
+        const val UUID_VARIANT_BYTE_INDEX = 8
     }
 }
-
-@OptIn(ExperimentalObjCRefinement::class)
-@HiddenFromObjC
-public fun createMeetManager(httpClient: HttpClient, crashReport: CrashReport): MeetManager =
-    MeetManager(httpClient = httpClient, crashReport = crashReport)

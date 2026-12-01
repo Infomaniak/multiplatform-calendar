@@ -19,6 +19,7 @@ package com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm
 
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Event
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventContentData
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventColors
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceId
@@ -120,8 +121,10 @@ class UpcomingAlarmProjectionTest {
         val onTime = master.occurrenceOn(day = 11)
         // Same slot, hence the same occurrenceId, but the occurrence itself was moved four hours later.
         val moved = onTime.copy(
-            timing = onTime.timing.copy(
-                bounds = onTime.timing.bounds.movedTo(at(day = 11, hour = 14), at(day = 11, hour = 15)),
+            content = onTime.content.copy(
+                timing = onTime.timing.copy(
+                    bounds = onTime.timing.bounds.movedTo(at(day = 11, hour = 14), at(day = 11, hour = 15)),
+                ),
             ),
         )
 
@@ -326,18 +329,22 @@ class UpcomingAlarmProjectionTest {
             occurrenceId = OccurrenceId.Master(id),
             calendarId = CalendarId("calendar://test"),
             accountId = AccountId(1L),
-            title = "Test",
-            timing = zonedTiming(start = at(day, hour = 10), end = at(day, hour = 11), zone = TimeZone.UTC),
+            content = EventContentData(
+                title = "Test",
+                timing = zonedTiming(start = at(day, hour = 10), end = at(day, hour = 11), zone = TimeZone.UTC),
+                alarms = alarms,
+            ),
             colors = EventColors.from(eventSourceColor = 0xFF2196F3.toInt(), calendarSourceColor = 0xFF2196F3.toInt()),
             canEdit = true,
-            alarms = alarms,
         )
     }
 
     /** What the expansion hands us: the master re-timed onto one of its slots. */
     private fun Event.occurrenceOn(day: Int): Event = copy(
         occurrenceId = OccurrenceId.Recurrence(masterEventId, RecurrenceKey.Utc(utc(day, hour = 10))),
-        timing = timing.copy(bounds = timing.bounds.movedTo(at(day, hour = 10), at(day, hour = 11))),
+        content = content.copy(
+            timing = content.timing.copy(bounds = content.timing.bounds.movedTo(at(day, hour = 10), at(day, hour = 11))),
+        ),
     )
 
     private fun at(day: Int, hour: Int, minute: Int = 0) = LocalDateTime(2026, 2, day, hour, minute)

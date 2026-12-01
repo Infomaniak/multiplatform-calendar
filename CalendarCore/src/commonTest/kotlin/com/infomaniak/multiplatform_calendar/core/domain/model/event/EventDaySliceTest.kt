@@ -555,8 +555,10 @@ class EventDaySliceTest {
         occurrenceId = OccurrenceId.Master(EventId(id)),
         calendarId = CalendarId("calendar://test"),
         accountId = AccountId(1L),
-        title = "Test",
-        timing = timing,
+        content = EventContentData(
+            title = "Test",
+            timing = timing,
+        ),
         colors = EventColors.from(eventSourceColor = 0xFF2196F3.toInt(), calendarSourceColor = 0xFF2196F3.toInt()),
         canEdit = true,
     )

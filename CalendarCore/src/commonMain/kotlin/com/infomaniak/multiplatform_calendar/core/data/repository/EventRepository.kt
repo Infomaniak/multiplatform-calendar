@@ -312,7 +312,7 @@ internal class EventRepository(
                 contactsLookup.observeContacts(event.contactEmails, event.accountId),
                 observeResolvedLocation(event.location, event.accountId),
             ) { contacts, location ->
-                event.withContacts(contacts).copy(location = location)
+                event.withContacts(contacts).let { it.copy(content = it.content.copy(location = location)) }
             }
         }
     }

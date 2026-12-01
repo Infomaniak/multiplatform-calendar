@@ -26,6 +26,8 @@ internal val Event.contactEmails: Set<String>
     }
 
 internal fun Event.withContacts(contactsByEmail: Map<String, Contact>): Event = copy(
-    attendees = attendees.map { it.copy(contact = contactsByEmail[it.email]) },
-    organizer = organizer?.let { it.copy(contact = contactsByEmail[it.email]) },
+    content = content.copy(
+        attendees = attendees.map { it.copy(contact = contactsByEmail[it.email]) },
+        organizer = organizer?.let { it.copy(contact = contactsByEmail[it.email]) },
+    ),
 )

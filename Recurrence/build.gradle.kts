@@ -70,6 +70,14 @@ kotlin {
             api(kmpCalendar.kotlinx.datetime)
         }
 
+        webMain.dependencies {
+            // kotlinx-datetime pins @js-joda/core 3.2.0; from @js-joda/timezone 2.24.0 onward the
+            // peer dependency requires core >= 5.7.0, so 2.23.0 is the newest compatible version.
+            // When kotlinx-datetime upgrades to js-joda core 5.x, bump this dependency in the same
+            // change (2.24+ / 3.x).
+            implementation(npm("@js-joda/timezone", "2.23.0"))
+        }
+
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(kmpCalendar.kotlinx.coroutines.test)

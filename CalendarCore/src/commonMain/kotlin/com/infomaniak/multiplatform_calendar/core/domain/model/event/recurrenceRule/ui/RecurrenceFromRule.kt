@@ -11,6 +11,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrenceR
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrenceRule.RecurrenceRule
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrenceRule.RecurrenceUntil
 import kotlinx.datetime.toLocalDateTime
+import kotlin.time.ExperimentalTime
 
 /** Unsupported must retain its original RRULE when an unrelated field is edited. */
 public sealed interface UiRecurrence {
@@ -21,6 +22,7 @@ public sealed interface UiRecurrence {
 }
 
 /** Converts supported rules without losing uncommon RFC fields or UNTIL semantics. */
+@OptIn(ExperimentalTime::class)
 public fun RecurrenceRule?.toUiRecurrence(timing: EventTiming): UiRecurrence {
     if (this == null) return UiRecurrence.None
     val rule = this

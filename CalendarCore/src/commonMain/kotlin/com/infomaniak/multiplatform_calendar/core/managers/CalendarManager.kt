@@ -27,11 +27,11 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.Calendar
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarSection
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.DotColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.color.NamedColor
-import com.infomaniak.multiplatform_calendar.core.domain.model.event.MultiDayGrouping
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Event
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventDaySlice
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventEditData
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.MeetRoom
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.MultiDayGrouping
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceTarget
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.ParticipationReply
@@ -206,6 +206,25 @@ public class CalendarManager internal constructor(
     ): Flow<Event?> {
         return sdkCaller.flow(operation = "observe occurrence $occurrenceId") {
             eventRepository.observeOccurrence(occurrenceId, timeZone)
+        }
+    }
+
+    /**
+     * Snapshot variant of [observeDaySlices]: returns only the first available emission.
+     *
+     * Throws when no account is currently initialized.
+     */
+    @Throws(CancellationException::class, CalendarSdkException::class)
+    public suspend fun getDaySlices(
+        start: Instant,
+        end: Instant,
+        timeZone: TimeZone = TimeZone.currentSystemDefault(),
+        multiDayGrouping: MultiDayGrouping = MultiDayGrouping.None,
+    ): Map<LocalDate, List<EventDaySlice>> = withContext(Dispatchers.Default) {
+        sdkCaller(operation = "get day slices from $start to $end for zone $timeZone with $multiDayGrouping") {
+            val accountIds = accountRepository.currentAccountIdsFlow.replayCache.lastOrNull().orEmpty()
+            check(accountIds.isNotEmpty()) { "No account initialized" }
+            eventRepository.observeVisibleDaySlices(accountIds, start, end, timeZone, multiDayGrouping).first()
         }
     }
 

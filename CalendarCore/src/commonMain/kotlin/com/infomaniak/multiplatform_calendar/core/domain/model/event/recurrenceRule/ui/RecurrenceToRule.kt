@@ -12,9 +12,10 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrenceR
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrenceRule.RecurrenceUntil
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrenceRule.WeekDayNum
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.atTime
 import kotlinx.datetime.toInstant
+import kotlin.time.ExperimentalTime
 
 /** None returns null; Custom must use SimpleRecurrence.toRecurrenceRule instead. */
 public fun RecurrenceType.toRecurrenceRule(timing: EventTiming): RecurrenceRule? {
@@ -39,7 +40,7 @@ public fun SimpleRecurrence.toRecurrenceRule(timing: EventTiming): RecurrenceRul
             RecurrenceRule(
                 freq = Frequency.Weekly,
                 interval = interval,
-                byDay = p.days.sortedBy { it.isoDayNumber }.map { WeekDayNum(dayOfWeek = it) },
+                byDay = p.days.sortedBy { it.ordinal }.map { WeekDayNum(dayOfWeek = it) },
             )
         }
         is RecurrencePattern.Monthly -> when (val m = p.mode) {
@@ -79,8 +80,9 @@ internal fun validMonthDay(month: Int, day: Int): Boolean = day in 1..when (mont
 }
 
 /** UNTIL is inclusive and matches the DTSTART value kind (RFC 5545). */
+@OptIn(ExperimentalTime::class)
 internal fun LocalDate.toUntil(timing: EventTiming): RecurrenceUntil = when (val b = timing.bounds) {
     is EventBounds.AllDay -> RecurrenceUntil.DateOnly(this)
-    is EventBounds.Floating -> RecurrenceUntil.Floating(LocalDateTime(this, b.start.time))
-    is EventBounds.Zoned -> RecurrenceUntil.DateTimeUtc(LocalDateTime(this, b.start.wallClock.time).toInstant(b.start.timeZone))
+    is EventBounds.Floating -> RecurrenceUntil.Floating(atTime(LocalTime(23, 59, 59)))
+    is EventBounds.Zoned -> RecurrenceUntil.DateTimeUtc(atTime(LocalTime(23, 59, 59)).toInstant(b.start.timeZone))
 }

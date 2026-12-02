@@ -28,8 +28,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
-import kotlin.js.ExperimentalJsExport
-import kotlin.js.JsExport
 
 private val webCoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

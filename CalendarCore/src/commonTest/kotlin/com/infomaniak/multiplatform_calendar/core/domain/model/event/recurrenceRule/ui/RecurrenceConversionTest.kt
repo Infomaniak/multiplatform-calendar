@@ -12,12 +12,14 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrenceR
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrenceRule.RecurrenceRule
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrenceRule.RecurrenceUntil
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrenceRule.WeekDayNum
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
+import kotlinx.datetime.plus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -29,7 +31,7 @@ import kotlin.time.ExperimentalTime
 @OptIn(ExperimentalTime::class)
 class RecurrenceConversionTest {
     private fun allDay(date: LocalDate = LocalDate(2026, 12, 21)): EventTiming =
-        EventTiming(EventBounds.AllDay(date, LocalDate(date.year, date.monthNumber, date.day + 1)))
+        EventTiming(EventBounds.AllDay(date, date.plus(1, DateTimeUnit.DAY)))
 
     private fun floating() = EventTiming(EventBounds.Floating(
         LocalDateTime(2026, 12, 21, 17, 15), LocalDateTime(2026, 12, 21, 18, 15),

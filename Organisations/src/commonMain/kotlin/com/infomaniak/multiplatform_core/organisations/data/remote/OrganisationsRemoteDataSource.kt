@@ -28,6 +28,7 @@ import com.infomaniak.multiplatform_core.network.model.asSuccess
 import io.ktor.client.HttpClient
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
+import io.ktor.client.request.parameter
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.isSuccess
 import kotlin.experimental.ExperimentalObjCRefinement
@@ -41,7 +42,10 @@ public fun createOrganisationsHttpClient(appEnvironment: AppEnvironment): HttpCl
 internal class OrganisationsRemoteDataSource(private val httpClient: HttpClient) {
 
     suspend fun getOrganisations(token: AccessToken): List<ApiOrganisation> =
-        httpClient.get(OrganisationsRoutes.ALL) { bearerAuth(token.value) }.successOrThrow().asSuccess()
+        httpClient.get(OrganisationsRoutes.ALL) {
+            bearerAuth(token.value)
+            parameter("with", "custom_brand")
+        }.successOrThrow().asSuccess()
 
     private fun HttpResponse.successOrThrow(): HttpResponse = apply {
         if (!status.isSuccess()) throw OrganisationsException(OrganisationsErrorCause.Api(status.value))

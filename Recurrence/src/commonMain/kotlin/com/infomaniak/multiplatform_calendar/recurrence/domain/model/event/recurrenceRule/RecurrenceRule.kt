@@ -37,4 +37,12 @@ public data class RecurrenceRule(
     val bySecond: List<Int> = emptyList(),
     val byYearDay: List<Int> = emptyList(),
     val byWeekNumber: List<Int> = emptyList(),
-)
+) {
+
+    public fun inheritsDtStartWeekdayForWeekNumber(): Boolean {
+        return byWeekNumber.isNotEmpty()
+                && byDay.isEmpty()
+                && byMonthDay.isEmpty()
+                && byYearDay.isEmpty()
+    }
+}

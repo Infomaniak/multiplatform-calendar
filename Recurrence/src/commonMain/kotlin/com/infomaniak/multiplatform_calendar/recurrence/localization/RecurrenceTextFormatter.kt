@@ -547,9 +547,3 @@ private fun weekOrder(weekStart: DayOfWeek?): List<DayOfWeek> {
     return DayOfWeek.entries.drop(startIndex) + DayOfWeek.entries.take(startIndex)
 }
 
-private fun RecurrenceRule.inheritsDtStartWeekdayForWeekNumber(): Boolean {
-    return byWeekNumber.isNotEmpty()
-            && byDay.isEmpty()
-            && byMonthDay.isEmpty()
-            && byYearDay.isEmpty()
-}

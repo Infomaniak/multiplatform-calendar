@@ -198,13 +198,6 @@ internal object RecurrenceCandidateSet {
         return dates.distinct().sorted()
     }
 
-    internal fun RecurrenceRule.inheritsDtStartWeekdayForWeekNumber(): Boolean {
-        return byWeekNumber.isNotEmpty()
-                && byDay.isEmpty()
-                && byMonthDay.isEmpty()
-                && byYearDay.isEmpty()
-    }
-
     /** The months an instance may fall in, or `null` when the frequency's period already constrains it. */
     private fun resolveMonths(rule: RecurrenceRule, dtStart: LocalDateTime, hasDayLevelExpansion: Boolean): Set<Int>? = when {
         rule.byMonth.isNotEmpty() -> rule.byMonth.toSet()

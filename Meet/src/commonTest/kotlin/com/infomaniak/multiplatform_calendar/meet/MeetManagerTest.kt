@@ -26,23 +26,32 @@ class MeetManagerTest {
 
     @Test
     fun roomUrlIsOnTheKMeetHostOfTheEnvironment() {
-        val url = MeetManager(AppEnvironment.Preprod).generateRoomUrl()
+        val url = MeetManager(AppEnvironment.Preprod).generateRoomUrl(customBrand = null)
 
         assertTrue(url.startsWith("https://kmeet.preprod.dev.infomaniak.ch/"), url)
     }
 
     @Test
     fun roomNameIsFourGroupsOfFourLowercaseLetters() {
-        val url = MeetManager(AppEnvironment.Prod).generateRoomUrl()
+        val url = MeetManager(AppEnvironment.Prod).generateRoomUrl(customBrand = null)
 
         assertTrue(Regex("""https://kmeet\.infomaniak\.com/[a-z]{4}(-[a-z]{4}){3}""").matches(url), url)
+    }
+
+    @Test
+    fun customBrandRoomIsPrefixedWithItsEncodedHost() {
+        val url = MeetManager(AppEnvironment.Prod).generateRoomUrl(customBrand = "infomaniakgroup.com")
+
+        val expectedPrefix = "https://kmeet.infomaniakgroup.com/a21lZXQuaW5mb21hbmlha2dyb3VwLmNvbQ%3D%3D-"
+        assertTrue(url.startsWith(expectedPrefix), url)
+        assertTrue(Regex("[a-z]{4}(-[a-z]{4}){3}").matches(url.removePrefix(expectedPrefix)), url)
     }
 
     @Test
     fun eachCallGivesANewRoom() {
         val manager = MeetManager(AppEnvironment.Prod)
 
-        val urls = List(100) { manager.generateRoomUrl() }
+        val urls = List(100) { manager.generateRoomUrl(customBrand = null) }
 
         assertEquals(urls.size, urls.toSet().size)
     }

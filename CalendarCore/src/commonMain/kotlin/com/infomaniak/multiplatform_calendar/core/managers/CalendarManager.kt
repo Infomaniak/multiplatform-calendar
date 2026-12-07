@@ -322,13 +322,17 @@ public class CalendarManager internal constructor(
         }
     }
 
-    /** Each call gives a new kMeet room. */
+    /** Each call gives a new kMeet room, on the custom brand of the calendar's organisation if it has one. */
     @OptIn(HostManagedMeetApi::class)
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun generateMeetRoom(calendarId: CalendarId): MeetRoom = sdkCaller(
         operation = "generate a kMeet room for calendar $calendarId",
     ) {
-        val url = meetManager.generateRoomUrl()
+        val calendar = calendarRepository.getCalendar(calendarId)
+        val organisation = calendar.organisationId?.let {
+            calendarOrganisationsManager.organisationsManager.getOrganisation(calendar.accountId, it)
+        }
+        val url = meetManager.generateRoomUrl(organisation?.customBrand)
         MeetRoom(url, descriptionBlock = meetRoomDescriptionBlock(url))
     }
 

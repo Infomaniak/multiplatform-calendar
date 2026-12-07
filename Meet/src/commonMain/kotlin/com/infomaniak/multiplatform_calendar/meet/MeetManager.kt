@@ -20,16 +20,34 @@ package com.infomaniak.multiplatform_calendar.meet
 import com.infomaniak.multiplatform_core.appenvironment.AppEnvironment
 import com.infomaniak.multiplatform_core.appenvironment.InfomaniakService
 import kotlin.experimental.ExperimentalObjCRefinement
+import kotlin.io.encoding.Base64
 import kotlin.native.HiddenFromObjC
 import kotlin.uuid.Uuid
 
 public class MeetManager(private val appEnvironment: AppEnvironment) {
 
-    /** Each call gives a new room, named like the ones kMeet creates. */
+    /**
+     * Each call gives a new room, named like the ones kMeet creates.
+     * On a [customBrand] domain, the room is prefixed with its url-encoded base64 host, as kMeet expects.
+     */
     @HostManagedMeetApi
     @OptIn(ExperimentalObjCRefinement::class)
     @HiddenFromObjC
-    public fun generateRoomUrl(): String = "https://${appEnvironment.hostOf(InfomaniakService.KMeet)}/${randomRoomName()}"
+    public fun generateRoomUrl(customBrand: String?): String {
+        val room = randomRoomName()
+        return when (customBrand) {
+            null -> "https://${appEnvironment.hostOf(InfomaniakService.KMeet)}/$room"
+            else -> {
+                val host = "${InfomaniakService.KMeet.subdomain}.$customBrand"
+                "https://$host/${urlEncodedBase64(host)}-$room"
+            }
+        }
+    }
+
+    private fun urlEncodedBase64(text: String): String = Base64.encode(text.encodeToByteArray())
+        .replace("+", "%2B")
+        .replace("/", "%2F")
+        .replace("=", "%3D")
 
     /** Unbiased random letters, taken from a UUID's random bytes. */
     private fun randomRoomName(): String = generateSequence {

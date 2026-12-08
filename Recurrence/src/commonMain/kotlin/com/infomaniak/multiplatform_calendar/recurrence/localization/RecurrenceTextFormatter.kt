@@ -22,6 +22,7 @@ import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recur
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRule
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceUntil
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.WeekDayNum
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.forDailyPrecision
 import com.infomaniak.multiplatform_calendar.recurrence.extensions.mapCancellable
 import com.infomaniak.multiplatform_calendar.recurrence.resources.Res
 import com.infomaniak.multiplatform_calendar.recurrence.resources.recurrence_at_hour
@@ -148,7 +149,7 @@ internal class RecurrenceTextFormatter(
         limitToDaily: Boolean = true,
     ): String {
         currentCoroutineContext().ensureActive()
-        val displayRule = if (limitToDaily) rule.forDailyDisplay() else rule
+        val displayRule = if (limitToDaily) rule.forDailyPrecision() else rule
         val setPositionShortcut = displayRule.monthlySetPositionShortcut()
         val clauses = mutableListOf(formatFrequency(displayRule))
 
@@ -395,18 +396,6 @@ internal class RecurrenceTextFormatter(
         strings.string(Res.string.recurrence_clause_join, result, clause)
     }
 }
-/** Use the same day-level presentation as CalendarCore without coupling the Recurrence module to CalendarCore. */
-private fun RecurrenceRule.forDailyDisplay(): RecurrenceRule = copy(
-    freq = when (freq) {
-        Frequency.Secondly, Frequency.Minutely, Frequency.Hourly -> Frequency.Daily
-        else -> freq
-    },
-    interval = if (freq == Frequency.Secondly || freq == Frequency.Minutely || freq == Frequency.Hourly) 1 else interval,
-    byHour = emptyList(),
-    byMinute = emptyList(),
-    bySecond = emptyList(),
-)
-
 
 private const val FIRST_POSITION = 1
 private const val LAST_POSITION = -1

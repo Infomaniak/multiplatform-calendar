@@ -28,11 +28,9 @@ import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOut
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome.TruncatedByOccurrenceCap
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.RecurrenceExpander.isNonInstance
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Daily
-import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Hourly
-import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Minutely
-import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Secondly
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Weekly
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRule
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.forDailyPrecision
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.isExceededBy
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -115,7 +113,7 @@ internal object RecurrenceExpander {
         // UI occurrence expansion has daily precision: preserve the original RRULE on the
         // event, but ignore time selectors and treat sub-daily frequencies as daily.
         // COUNT now counts displayed days rather than sub-daily RFC occurrences.
-        val dailyRule = rrule.forDailyExpansion()
+        val dailyRule = rrule.forDailyPrecision()
         val masterTiming = MasterTiming.of(master, defaultZone)
         val dtStart = master.bounds.startWallClock
 
@@ -251,14 +249,3 @@ internal object RecurrenceExpander {
     }
 }
 
-/** One displayed occurrence at most per day; the persisted RFC 5545 rule is not modified. */
-internal fun RecurrenceRule.forDailyExpansion(): RecurrenceRule = copy(
-    freq = when (freq) {
-        Secondly, Minutely, Hourly -> Daily
-        else -> freq
-    },
-    interval = if (freq == Secondly || freq == Minutely || freq == Hourly) 1 else interval,
-    byHour = emptyList(),
-    byMinute = emptyList(),
-    bySecond = emptyList(),
-)

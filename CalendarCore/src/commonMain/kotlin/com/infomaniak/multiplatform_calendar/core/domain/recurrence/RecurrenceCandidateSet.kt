@@ -82,6 +82,28 @@ internal object RecurrenceCandidateSet {
         return applySetPositions(candidates, rule.byOccurrencePosition)
     }
 
+    /**
+     * Project selected RFC candidates to dates only AFTER BYSETPOS has been applied.
+     * At most one occurrence per day remains, anchored at the original DTSTART time.
+     */
+    fun dailyStartsInPeriod(
+        dtStart: LocalDateTime,
+        zone: TimeZone,
+        rule: RecurrenceRule,
+        periodIndex: Int,
+    ): List<LocalDateTime> {
+        // Avoid creating a large BYHOUR x BYMINUTE x BYSECOND product when no
+        // positional selection depends on the original times.
+        val candidateRule = if (rule.byOccurrencePosition.isEmpty()) rule.copy(
+            byHour = emptyList(),
+            byMinute = emptyList(),
+            bySecond = emptyList(),
+        ) else rule
+        return startsInPeriod(dtStart, zone, candidateRule, periodIndex)
+            .map { LocalDateTime(it.date, dtStart.time) }
+            .distinct()
+    }
+
     /** Keeps only the `BYSETPOS` slots of the period's candidate set: 1-based from the front, negative from the end. */
     private fun applySetPositions(sortedStarts: List<LocalDateTime>, positions: List<Int>): List<LocalDateTime> {
         if (positions.isEmpty()) return sortedStarts
@@ -293,27 +315,5 @@ internal object RecurrenceCandidateSet {
         if (rule.byYearDay.isNotEmpty() && !matchesYearDay(date, rule.byYearDay)) return false
         if (rule.byDay.isNotEmpty() && date.dayOfWeek !in rule.byDay.map { it.dayOfWeek }.toSet()) return false
         return true
-    }
-
-    /**
-     * Project selected RFC candidates to dates only AFTER BYSETPOS has been applied.
-     * At most one occurrence per day remains, anchored at the original DTSTART time.
-     */
-    fun dailyStartsInPeriod(
-        dtStart: LocalDateTime,
-        zone: TimeZone,
-        rule: RecurrenceRule,
-        periodIndex: Int,
-    ): List<LocalDateTime> {
-        // Avoid creating a large BYHOUR x BYMINUTE x BYSECOND product when no
-        // positional selection depends on the original times.
-        val candidateRule = if (rule.byOccurrencePosition.isEmpty()) rule.copy(
-            byHour = emptyList(),
-            byMinute = emptyList(),
-            bySecond = emptyList(),
-        ) else rule
-        return startsInPeriod(dtStart, zone, candidateRule, periodIndex)
-            .map { LocalDateTime(it.date, dtStart.time) }
-            .distinct()
     }
 }

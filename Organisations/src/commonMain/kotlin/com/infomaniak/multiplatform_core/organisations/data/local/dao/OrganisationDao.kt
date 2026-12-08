@@ -48,6 +48,9 @@ public interface OrganisationDao {
     @Query("SELECT * FROM organisations WHERE accountId = :accountId AND id = :id")
     public suspend fun getOrganisation(accountId: AccountId, id: OrganisationId): OrganisationEntity?
 
+    @Query("SELECT customBrand FROM organisations WHERE accountId = :accountId AND customBrand IS NOT NULL")
+    public suspend fun getCustomBrands(accountId: AccountId): List<String>
+
     @Query("SELECT * FROM organisations WHERE accountId = :accountId ORDER BY name ASC")
     public fun observeOrganisations(accountId: AccountId): Flow<List<OrganisationEntity>>
 }

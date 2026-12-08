@@ -55,6 +55,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CalendarManagerTest : RobolectricTestsBase() {
@@ -196,6 +197,45 @@ class CalendarManagerTest : RobolectricTestsBase() {
         )
         organisation?.let { database.organisationDao().upsertOrganisations(listOf(it)) }
         return createManager(FakeCaldavClient(), accountRepository)
+    }
+
+    @Test
+    fun isValidMeetRoomUrl_acceptsTheCustomBrandsOfTheCalendarAccount() = runTest {
+        val accountId = AccountId(44)
+        val calendarId = CalendarId("https://dav.example/calendars/personal/")
+        val accountRepository = createAccountRepository()
+        accountRepository.storeCredentials(
+            accountId = accountId,
+            credentials = DavAccount(baseUrl = "https://dav.example", username = "user", password = "secret"),
+        )
+        database.calendarDao().insert(CalendarEntity(id = calendarId, accountId = accountId, displayName = "Personal", color = null))
+        database.organisationDao().upsertOrganisations(
+            listOf(
+                OrganisationEntity(accountId = accountId, id = OrganisationId(28), name = "Group", customBrand = "infomaniakgroup.com"),
+                OrganisationEntity(accountId = AccountId(45), id = OrganisationId(29), name = "Other", customBrand = "other.ch"),
+            ),
+        )
+        val manager = createManager(FakeCaldavClient(), accountRepository)
+
+        assertTrue(manager.isValidMeetRoomUrl(calendarId, "https://kmeet.infomaniak.com/room"))
+        assertTrue(manager.isValidMeetRoomUrl(calendarId, "https://kmeet.infomaniakgroup.com/a21lZXQuaW5mb21hbmlha2dyb3VwLmNvbQ%3D%3D-room"))
+        assertFalse(manager.isValidMeetRoomUrl(calendarId, "https://kmeet.other.ch/a21lZXQub3RoZXIuY2g%3D-room"))
+    }
+
+    @Test
+    fun isValidMeetRoomUrl_rejectsCustomBrandsWithoutLocalOrganisations() = runTest {
+        val accountId = AccountId(44)
+        val calendarId = CalendarId("https://dav.example/calendars/personal/")
+        val accountRepository = createAccountRepository()
+        accountRepository.storeCredentials(
+            accountId = accountId,
+            credentials = DavAccount(baseUrl = "https://dav.example", username = "user", password = "secret"),
+        )
+        database.calendarDao().insert(CalendarEntity(id = calendarId, accountId = accountId, displayName = "Personal", color = null))
+        val manager = createManager(FakeCaldavClient(), accountRepository)
+
+        assertTrue(manager.isValidMeetRoomUrl(calendarId, "https://kmeet.infomaniak.com/room"))
+        assertFalse(manager.isValidMeetRoomUrl(calendarId, "https://kmeet.infomaniakgroup.com/a21lZXQuaW5mb21hbmlha2dyb3VwLmNvbQ%3D%3D-room"))
     }
 
     private fun createManager(

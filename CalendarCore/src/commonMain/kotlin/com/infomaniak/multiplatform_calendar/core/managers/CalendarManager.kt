@@ -342,6 +342,16 @@ public class CalendarManager internal constructor(
         MeetRoom(url, descriptionBlock = meetRoomDescriptionBlock(url))
     }
 
+    /** Whether [url] is a kMeet room on the main host or on the custom brand of an organisation of [calendarId]'s account. */
+    @OptIn(HostManagedMeetApi::class)
+    @Throws(CancellationException::class, CalendarSdkException::class)
+    public suspend fun isValidMeetRoomUrl(calendarId: CalendarId, url: String): Boolean = sdkCaller(
+        operation = "validate a kMeet room URL for calendar $calendarId",
+    ) {
+        val accountId = calendarRepository.getCalendar(calendarId).accountId
+        meetManager.isValidRoomUrl(url, calendarOrganisationsManager.organisationsManager.getCustomBrands(accountId))
+    }
+
     /** The colors to choose from within [calendarId], led by the calendar's own as the default one, names localized. */
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun getColorChoices(calendarId: CalendarId): List<NamedColor> = sdkCaller(

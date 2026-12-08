@@ -40,9 +40,6 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
@@ -114,6 +111,10 @@ internal object RecurrenceExpander {
         maxEmitted: Int = Int.MAX_VALUE,
         onInstance: (startLocal: LocalDateTime, startInstant: Instant, endLocal: LocalDateTime) -> Unit,
     ): ExpansionOutcome {
+        // UI occurrence expansion has daily precision: preserve the original RRULE on the
+        // event, but ignore time selectors and treat sub-daily frequencies as daily.
+        // COUNT now counts displayed days rather than sub-daily RFC occurrences.
+        val dailyRule = rrule.forDailyExpansion()
         val masterTiming = MasterTiming.of(master, defaultZone)
         val dtStart = master.bounds.startWallClock
 
@@ -121,12 +122,12 @@ internal object RecurrenceExpander {
         var generated = 0
         var scanned = 0
         var consecutiveEmptyPeriods = 0
-        var periodIndex = fastForwardIndex(dtStart, masterTiming, rrule, inputStart)
+        var periodIndex = fastForwardIndex(dtStart, masterTiming, dailyRule, inputStart)
 
         while (true) {
             currentCoroutineContext().ensureActive()
 
-            val candidates = candidateStarts(dtStart, masterTiming.startZone, rrule, periodIndex)
+            val candidates = candidateStarts(dtStart, dailyRule, periodIndex)
 
             var countedInPeriod = false
             for (occurrenceStartLocal in candidates) {
@@ -141,7 +142,7 @@ internal object RecurrenceExpander {
                 // whose every wall-clock is a DST gap still terminates on COUNT/UNTIL/window instead of
                 // scanning to the empty-period cap. It becomes the real start once the gap check passes.
                 val occurrenceStartInstant = masterTiming.resolvedStartInstant(occurrenceStartLocal)
-                if (isExpansionComplete(rrule, count, occurrenceStartLocal, occurrenceStartInstant, inputEnd)) return Completed
+                if (isExpansionComplete(dailyRule, count, occurrenceStartLocal, occurrenceStartInstant, inputEnd)) return Completed
 
                 // Skip candidates that are not real instances of the set (pre-DTSTART or DST gap), without counting them.
                 if (isNonInstance(masterTiming, occurrenceStartLocal, occurrenceStartInstant, dtStart)) continue
@@ -209,28 +210,22 @@ internal object RecurrenceExpander {
      */
     private fun candidateStarts(
         dtStart: LocalDateTime,
-        zone: TimeZone,
         rrule: RecurrenceRule,
         periodIndex: Int,
     ): List<LocalDateTime> {
-        val starts = RecurrenceCandidateSet.startsInPeriod(dtStart, zone, rrule, periodIndex)
+        val starts = RecurrenceCandidateSet.startsInPeriod(dtStart, rrule, periodIndex)
         return if (periodIndex == 0 && dtStart !in starts) (starts + dtStart).sorted() else starts
     }
 
     /**
-     * A lower-bound [periodIndex] to start from, so a dense series beginning long before the window
-     * (e.g. a years-old `FREQ=SECONDLY`) jumps straight to it instead of stepping period-by-period and
-     * scanning billions of pre-window instances.
+     * A lower-bound [periodIndex] to start from, so a dense daily series beginning long before the window
+     * jumps straight to it instead of stepping period-by-period.
      *
      * Only applied without `COUNT` (which must tally every instance from the first) and only for the
      * fixed-length frequencies; `MONTHLY`/`YEARLY` keep few enough periods to walk directly. The result
      * under-shoots by the master span plus one whole period, so no window-overlapping instance is skipped.
      *
-     * Known limitation: [periodIndex] is an `Int`, so the index is clamped to `Int.MAX_VALUE`. A
-     * `FREQ=SECONDLY` series starting more than ~68 years before the window exceeds that range; the
-     * fast-forward saturates and the subsequent `periodIndex++` would overflow. Such a pathological input
-     * is not expanded correctly (the empty-period cap still stops it). Widening the period index to `Long`
-     * throughout (here and in `RecurrenceCandidateSet.startsInPeriod`) would lift the limit.
+     * The index is clamped to `Int.MAX_VALUE` to avoid overflowing the period counter.
      */
     private fun fastForwardIndex(
         dtStart: LocalDateTime,
@@ -240,9 +235,6 @@ internal object RecurrenceExpander {
     ): Int {
         if (rrule.occurrenceCount != null) return 0
         val periodSpan = when (rrule.freq) {
-            Secondly -> rrule.interval.seconds
-            Minutely -> rrule.interval.minutes
-            Hourly -> rrule.interval.hours
             Daily -> rrule.interval.days
             Weekly -> (rrule.interval * 7).days
             else -> return 0
@@ -255,3 +247,15 @@ internal object RecurrenceExpander {
         return wholePeriodsBefore.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
     }
 }
+
+/** One displayed occurrence at most per day; the persisted RFC 5545 rule is not modified. */
+internal fun RecurrenceRule.forDailyExpansion(): RecurrenceRule = copy(
+    freq = when (freq) {
+        Secondly, Minutely, Hourly -> Daily
+        else -> freq
+    },
+    interval = if (freq == Secondly || freq == Minutely || freq == Hourly) 1 else interval,
+    byHour = emptyList(),
+    byMinute = emptyList(),
+    bySecond = emptyList(),
+)

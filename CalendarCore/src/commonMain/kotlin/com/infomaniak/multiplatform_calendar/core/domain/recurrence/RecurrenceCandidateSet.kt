@@ -32,31 +32,24 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.DayOfWeek.MONDAY
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.LocalTime
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.YearMonth
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
-import kotlinx.datetime.toInstant
-import kotlinx.datetime.toLocalDateTime
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Generates, for one FREQ period, the sorted set of instance starts produced by expanding/limiting a
  * [RecurrenceRule]'s `BY*` parts against the master `DTSTART`, per the RFC 5545 §3.3.10 table.
  *
  * A "period" is the `FREQ` unit advanced by `INTERVAL * periodIndex` from `DTSTART` (a day, an
- * aligned week, a month, a year — or a single stepped instant for the sub-daily frequencies). Within
+ * aligned week, a month or a year). Within
  * it every candidate date is enumerated then filtered: `BY*` parts covering a span ≥ the frequency
  * *limit* the set, those covering a span < the frequency *expand* it. Missing lower-order components
  * Missing lower-order components default from `DTSTART` (RFC's "the same as DTSTART" rule) only when
  * no day-level `BY*` is present.
  *
- * Covers every `BY*` part: `BYMONTH`, `BYWEEKNO`, `BYYEARDAY`, `BYMONTHDAY`, `BYDAY` (incl. signed
- * ordinals like `-1FR`), the sub-daily `BYHOUR`/`BYMINUTE`/`BYSECOND`, and `BYSETPOS` (applied last).
+ * Covers the date-level `BY*` parts: `BYMONTH`, `BYWEEKNO`, `BYYEARDAY`, `BYMONTHDAY`,
+ * `BYDAY` (incl. signed ordinals like `-1FR`), and `BYSETPOS` (applied last).
  */
 internal object RecurrenceCandidateSet {
 
@@ -69,15 +62,11 @@ internal object RecurrenceCandidateSet {
      */
     private const val ISO_WEEK_YEAR_PIVOT_OFFSET_DAYS = 3
 
-    fun startsInPeriod(dtStart: LocalDateTime, zone: TimeZone, rule: RecurrenceRule, periodIndex: Int): List<LocalDateTime> {
+    fun startsInPeriod(dtStart: LocalDateTime, rule: RecurrenceRule, periodIndex: Int): List<LocalDateTime> {
         val step = rule.interval * periodIndex
         val candidates = when (rule.freq) {
-            Secondly, Minutely, Hourly -> subDailyStarts(dtStart, zone, rule, step)
-            Daily, Weekly, Monthly, Yearly -> {
-                val dates = datesInPeriod(dtStart, rule, step)
-                val times = timesInDay(dtStart, rule)
-                combineDatesWithTimes(dates, times)
-            }
+            Secondly, Minutely, Hourly -> error("Normalize sub-daily frequencies before generating candidates")
+            Daily, Weekly, Monthly, Yearly -> datesInPeriod(dtStart, rule, step).map { LocalDateTime(it, dtStart.time) }
         }
         return applySetPositions(candidates, rule.byOccurrencePosition)
     }
@@ -90,65 +79,6 @@ internal object RecurrenceCandidateSet {
             .mapNotNull { position -> sortedStarts.getOrNull(if (position > 0) position - 1 else sortedStarts.size + position) }
             .distinct()
             .sorted()
-    }
-
-    /** Every (day, start-time) combination in the period: the cartesian product of its days and times-of-day. */
-    private fun combineDatesWithTimes(dates: List<LocalDate>, times: List<LocalTime>): List<LocalDateTime> =
-        dates.flatMap { date -> times.map { time -> LocalDateTime(date, time) } }.sorted()
-
-    /** The times of day an instance may start at: the `BYHOUR`×`BYMINUTE`×`BYSECOND` product, each part defaulting to `DTSTART`. */
-    private fun timesInDay(dtStart: LocalDateTime, rule: RecurrenceRule): List<LocalTime> {
-        val hours = rule.byHour.distinct().ifEmpty { listOf(dtStart.hour) }
-        val minutes = rule.byMinute.distinct().ifEmpty { listOf(dtStart.minute) }
-        val seconds = rule.bySecond.distinct().ifEmpty { listOf(dtStart.second) }
-
-        val times = ArrayList<LocalTime>(hours.size * minutes.size * seconds.size)
-        for (hour in hours) {
-            for (minute in minutes) {
-                for (second in seconds) {
-                    times += LocalTime(hour, minute, second)
-                }
-            }
-        }
-        return times.sorted()
-    }
-
-    /**
-     * Sub-daily frequencies step a single instant per period, then apply the RFC 5545 §3.3.10 expand/limit
-     * table: parts coarser than the frequency *limit* the stepped instant, finer ones *expand* it. `BYSECOND`
-     * expands for HOURLY/MINUTELY, `BYMINUTE` expands for HOURLY; everything else is a date/time limit.
-     */
-    private fun subDailyStarts(dtStart: LocalDateTime, zone: TimeZone, rule: RecurrenceRule, step: Int): List<LocalDateTime> {
-        val steppedInstant = dtStart.toInstant(zone) + when (rule.freq) {
-            Secondly -> step.seconds
-            Minutely -> step.minutes
-            else -> step.hours
-        }
-        val base = steppedInstant.toLocalDateTime(zone)
-
-        if (!passesDateLimits(base.date, rule)) return emptyList()
-        if (rule.byHour.isNotEmpty() && base.hour !in rule.byHour) return emptyList()
-        if (rule.freq != Hourly && rule.byMinute.isNotEmpty() && base.minute !in rule.byMinute) return emptyList()
-        if (rule.freq == Secondly && rule.bySecond.isNotEmpty() && base.second !in rule.bySecond) return emptyList()
-
-        val minutes = if (rule.freq == Hourly) rule.byMinute.distinct().ifEmpty { listOf(base.minute) } else listOf(base.minute)
-        val seconds = if (rule.freq != Secondly) rule.bySecond.distinct().ifEmpty { listOf(base.second) } else listOf(base.second)
-
-        val times = ArrayList<LocalDateTime>()
-        for (minute in minutes) {
-            for (second in seconds) {
-                times += LocalDateTime(base.date, LocalTime(base.hour, minute, second))
-            }
-        }
-        return times.sorted()
-    }
-
-    private fun passesDateLimits(date: LocalDate, rule: RecurrenceRule): Boolean {
-        if (rule.byMonth.isNotEmpty() && date.monthValue !in rule.byMonth) return false
-        if (rule.byMonthDay.isNotEmpty() && !matchesMonthDay(date, rule.byMonthDay)) return false
-        if (rule.byYearDay.isNotEmpty() && !matchesYearDay(date, rule.byYearDay)) return false
-        if (rule.byDay.isNotEmpty() && date.dayOfWeek !in rule.byDay.map { it.dayOfWeek }.toSet()) return false
-        return true
     }
 
     private fun datesInPeriod(dtStart: LocalDateTime, rule: RecurrenceRule, step: Int): List<LocalDate> {

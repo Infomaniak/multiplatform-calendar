@@ -83,7 +83,7 @@ internal object RecurrenceExpander {
         inputEnd: Instant,
         defaultZone: TimeZone,
         limits: ExpansionLimits = ExpansionLimits(),
-    ): ExpansionOutcome = forEachInstance(
+    ): ExpansionOutcome = forEachDisplayedInstance(
         master = master,
         rrule = rrule,
         inputStart = inputStart,
@@ -115,8 +115,61 @@ internal object RecurrenceExpander {
         limits: ExpansionLimits = ExpansionLimits(),
         maxEmitted: Int = Int.MAX_VALUE,
         onInstance: (startLocal: LocalDateTime, startInstant: Instant, endLocal: LocalDateTime) -> Unit,
+    ): ExpansionOutcome = walkInstances(
+        master = master,
+        rrule = rrule,
+        inputStart = inputStart,
+        inputEnd = inputEnd,
+        defaultZone = defaultZone,
+        limits = limits,
+        maxEmitted = maxEmitted,
+        onInstance = onInstance,
+        candidatesForPeriod = RecurrenceCandidateSet::startsInPeriod,
+    )
+
+    /** Daily occurrences for calendar display; this never changes the persisted RFC rule. */
+    private suspend fun forEachDisplayedInstance(
+        master: EventTiming,
+        rrule: RecurrenceRule,
+        inputStart: Instant,
+        inputEnd: Instant,
+        defaultZone: TimeZone,
+        limits: ExpansionLimits,
+        maxEmitted: Int,
+        onInstance: (LocalDateTime, Instant, LocalDateTime) -> Unit,
     ): ExpansionOutcome {
-        // The raw RFC walker is also used for truncation and series splitting.
+        val normalized = rrule.forDailyPrecision()
+        // Preserve BYHOUR/BYMINUTE/BYSECOND for BYSETPOS evaluation; they do not
+        // become extra occurrences after daily projection.
+        val displayRule = normalized.copy(
+            byHour = rrule.byHour,
+            byMinute = rrule.byMinute,
+            bySecond = rrule.bySecond,
+        )
+        return walkInstances(
+            master = master,
+            rrule = displayRule,
+            inputStart = inputStart,
+            inputEnd = inputEnd,
+            defaultZone = defaultZone,
+            limits = limits,
+            maxEmitted = maxEmitted,
+            onInstance = onInstance,
+            candidatesForPeriod = RecurrenceCandidateSet::dailyStartsInPeriod,
+        )
+    }
+
+    private suspend fun walkInstances(
+        master: EventTiming,
+        rrule: RecurrenceRule,
+        inputStart: Instant,
+        inputEnd: Instant,
+        defaultZone: TimeZone,
+        limits: ExpansionLimits,
+        maxEmitted: Int,
+        onInstance: (LocalDateTime, Instant, LocalDateTime) -> Unit,
+        candidatesForPeriod: (LocalDateTime, TimeZone, RecurrenceRule, Int) -> List<LocalDateTime>,
+    ): ExpansionOutcome {
         val masterTiming = MasterTiming.of(master, defaultZone)
         val dtStart = master.bounds.startWallClock
 
@@ -129,7 +182,7 @@ internal object RecurrenceExpander {
         while (true) {
             currentCoroutineContext().ensureActive()
 
-            val candidates = candidateStarts(dtStart, masterTiming.startZone, rrule, periodIndex)
+            val candidates = candidateStarts(dtStart, masterTiming.startZone, rrule, periodIndex, candidatesForPeriod)
 
             var countedInPeriod = false
             for (occurrenceStartLocal in candidates) {
@@ -217,8 +270,9 @@ internal object RecurrenceExpander {
         zone: TimeZone,
         rrule: RecurrenceRule,
         periodIndex: Int,
+        candidatesForPeriod: (LocalDateTime, TimeZone, RecurrenceRule, Int) -> List<LocalDateTime>,
     ): List<LocalDateTime> {
-        val starts = RecurrenceCandidateSet.startsInPeriod(dtStart, zone, rrule, periodIndex)
+        val starts = candidatesForPeriod(dtStart, zone, rrule, periodIndex)
         return if (periodIndex == 0 && dtStart !in starts) (starts + dtStart).sorted() else starts
     }
 

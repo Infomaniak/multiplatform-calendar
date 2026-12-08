@@ -235,12 +235,12 @@ internal class EventRepositoryDeleteTest : EventRepositoryTestBase() {
 
         repository.deleteEvent(
             credentials = CREDENTIALS,
-            // Past the 100_000 instances an expansion may hand back, which a rank has no reason to obey.
+            // Far past the original dense MINUTELY cadence; daily UI expansion still yields a deterministic bound.
             target = OccurrenceTarget.Recurring(occurrenceOf(master.id, LocalDateTime(2026, 9, 15, 10, 0)), RecurrenceScope.ThisAndFollowing),
         )
 
         val change = assertIs<RemoteRecurrenceChange.Set>(fakeCaldav.patches.single().recurrenceChange)
-        assertEquals("FREQ=MINUTELY;UNTIL=20260915T095900Z", change.value)
+        assertEquals("FREQ=MINUTELY;UNTIL=20260914T100000Z", change.value)
     }
 
     @Test

@@ -38,11 +38,36 @@ public class MeetManager(private val appEnvironment: AppEnvironment) {
         return when (customBrand) {
             null -> "https://${appEnvironment.hostOf(InfomaniakService.KMeet)}/$room"
             else -> {
-                val host = "${InfomaniakService.KMeet.subdomain}.$customBrand"
+                val host = customBrandHost(customBrand)
                 "https://$host/${urlEncodedBase64(host)}-$room"
             }
         }
     }
+
+    /**
+     * Whether [url] is a kMeet room on the main host or on one of the [customBrands] domains,
+     * whose room must then carry the url-encoded base64 host prefix.
+     */
+    @HostManagedMeetApi
+    @OptIn(ExperimentalObjCRefinement::class)
+    @HiddenFromObjC
+    public fun isValidRoomUrl(url: String, customBrands: Collection<String>): Boolean {
+        val match = roomUrlRegex.matchEntire(url.trim()) ?: return false
+        val host = match.groupValues[1]
+        val path = match.groupValues[2]
+        if (host.equals(appEnvironment.hostOf(InfomaniakService.KMeet), ignoreCase = true)) return roomNameRegex.matches(path)
+
+        val brandHost = customBrands
+            .asSequence()
+            .map(::customBrandHost)
+            .firstOrNull { it.equals(host, ignoreCase = true) }
+            ?: return false
+        val prefix = "${urlEncodedBase64(brandHost)}-"
+        val normalizedPath = percentEscapeRegex.replace(path) { it.value.uppercase() }
+        return normalizedPath.startsWith(prefix) && roomNameRegex.matches(normalizedPath.removePrefix(prefix))
+    }
+
+    private fun customBrandHost(customBrand: String): String = "${InfomaniakService.KMeet.subdomain}.$customBrand"
 
     private fun urlEncodedBase64(text: String): String = Base64.encode(text.encodeToByteArray())
         .replace("+", "%2B")
@@ -68,5 +93,9 @@ public class MeetManager(private val appEnvironment: AppEnvironment) {
         const val ROOM_NAME_GROUP_LENGTH = 4
         const val UUID_VERSION_BYTE_INDEX = 6
         const val UUID_VARIANT_BYTE_INDEX = 8
+
+        val roomUrlRegex = Regex("""https://([^/]+)/(.*)""", RegexOption.IGNORE_CASE)
+        val roomNameRegex = Regex("[A-Za-z0-9-]+")
+        val percentEscapeRegex = Regex("%[0-9A-Fa-f]{2}")
     }
 }

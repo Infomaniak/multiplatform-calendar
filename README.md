@@ -270,6 +270,9 @@ of the CalDAV event, and `null` removes it. Like the web, the room also gets a l
 `DESCRIPTION`, between the `/*---…---*/` markers the edit already hides: saving a new room appends its block in place of
 the previous room's, and removing the room removes it.
 `CalendarManager.meetRoomOf(url)` makes a `MeetRoom` of a URL the user edited, with the same block, without validating it.
+`CalendarManager.isValidMeetRoomUrl(calendarId, url)` checks a room URL the user edited, locally: `https` on the main
+kMeet host or on `kmeet.<customBrand>` of any organisation of the calendar's account (then with its prefix), a room of
+letters, digits and `-`, no query, fragment or trailing slash. Surrounding spaces, the host's case and that of the prefix's `%XX` escapes are ignored.
 
 ### Invitation replies
 

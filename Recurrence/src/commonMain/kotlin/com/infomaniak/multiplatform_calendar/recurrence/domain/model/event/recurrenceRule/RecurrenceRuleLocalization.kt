@@ -30,14 +30,18 @@ import kotlinx.datetime.TimeZone
  *
  * [timeZone] is used only to present an UTC UNTIL value in the event's local calendar date. DATE
  * and floating UNTIL values keep their own RFC value domain.
+ * [limitToDaily] hides sub-daily frequency and time selectors by default; pass false to
+ * describe the original RFC rule at its full precision.
  */
 public suspend fun RecurrenceRule.toLocalizedString(
     start: LocalDateTime,
     timeZone: TimeZone? = null,
+    limitToDaily: Boolean = true,
 ): String = recurrenceTextFormatter.format(
     rule = this,
     start = start,
     timeZone = timeZone,
+    limitToDaily = limitToDaily,
 )
 
 private val recurrenceTextFormatter: RecurrenceTextFormatter by lazy { RecurrenceTextFormatter() }

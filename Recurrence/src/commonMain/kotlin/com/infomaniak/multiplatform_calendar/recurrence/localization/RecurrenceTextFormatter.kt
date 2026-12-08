@@ -145,15 +145,17 @@ internal class RecurrenceTextFormatter(
         rule: RecurrenceRule,
         start: LocalDateTime,
         timeZone: TimeZone?,
+        limitToDaily: Boolean = true,
     ): String {
         currentCoroutineContext().ensureActive()
-        val setPositionShortcut = rule.monthlySetPositionShortcut()
-        val clauses = mutableListOf(formatFrequency(rule))
+        val displayRule = if (limitToDaily) rule.forDailyDisplay() else rule
+        val setPositionShortcut = displayRule.monthlySetPositionShortcut()
+        val clauses = mutableListOf(formatFrequency(displayRule))
 
-        clauses.appendDateClauses(rule, start, setPositionShortcut)
-        clauses.appendTimeClauses(rule)
-        if (setPositionShortcut == null) clauses.appendSetPositionClause(rule)
-        clauses.appendWeekStartAndEndClauses(rule, timeZone)
+        clauses.appendDateClauses(displayRule, start, setPositionShortcut)
+        if (!limitToDaily) clauses.appendTimeClauses(displayRule)
+        if (setPositionShortcut == null) clauses.appendSetPositionClause(displayRule)
+        clauses.appendWeekStartAndEndClauses(displayRule, timeZone)
 
         return joinClauses(clauses)
     }
@@ -393,6 +395,18 @@ internal class RecurrenceTextFormatter(
         strings.string(Res.string.recurrence_clause_join, result, clause)
     }
 }
+/** Use the same day-level presentation as CalendarCore without coupling the Recurrence module to CalendarCore. */
+private fun RecurrenceRule.forDailyDisplay(): RecurrenceRule = copy(
+    freq = when (freq) {
+        Frequency.Secondly, Frequency.Minutely, Frequency.Hourly -> Frequency.Daily
+        else -> freq
+    },
+    interval = if (freq == Frequency.Secondly || freq == Frequency.Minutely || freq == Frequency.Hourly) 1 else interval,
+    byHour = emptyList(),
+    byMinute = emptyList(),
+    bySecond = emptyList(),
+)
+
 
 private const val FIRST_POSITION = 1
 private const val LAST_POSITION = -1

@@ -26,6 +26,7 @@ import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recur
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceUntil
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.WeekDayNum
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.startWallClock
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.splitAt
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.zonedTiming
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome.Completed
 import kotlinx.coroutines.Job
@@ -88,6 +89,56 @@ class RecurrenceExpanderTest {
     private fun instant(text: String, zone: TimeZone = utc): Instant = LocalDateTime.parse(text).toInstant(zone)
 
     private fun days(vararg daysOfWeek: DayOfWeek): List<WeekDayNum> = daysOfWeek.map { WeekDayNum(dayOfWeek = it) }
+
+    @Test
+    fun rawWalkerKeepsMinuteOccurrencesForSeriesMutations() = runTest {
+        val master = timedMaster("2024-01-01T09:00", "2024-01-01T09:01")
+        val starts = mutableListOf<LocalDateTime>()
+        val outcome = RecurrenceExpander.forEachInstance(
+            master = master,
+            rrule = RecurrenceRule(freq = Frequency.Minutely, occurrenceCount = 4),
+            inputStart = instant("2024-01-01T09:00"),
+            inputEnd = instant("2024-01-02T00:00"),
+            defaultZone = utc,
+        ) { startLocal, _, _ -> starts += startLocal }
+        assertEquals(Completed, outcome)
+        assertEquals(
+            listOf("2024-01-01T09:00", "2024-01-01T09:01", "2024-01-01T09:02", "2024-01-01T09:03")
+                .map(::ldt),
+            starts,
+        )
+    }
+
+    @Test
+    fun splitAtCountsOriginalMinutelyOccurrences() = runTest {
+        val master = timedMaster("2024-01-01T09:00", "2024-01-01T09:01").copy(
+            recurrenceRule = RecurrenceRule(freq = Frequency.Minutely, occurrenceCount = 5),
+        )
+        val split = master.splitAt(ldt("2024-01-01T09:03"), utc)
+        assertEquals(3, split.head?.rule?.occurrenceCount)
+        assertEquals(2, split.tail?.occurrenceCount)
+    }
+
+    @Test
+    fun dailyProjectionAppliesBySetPosBeforeCollapsingTimeSelectors() = runTest {
+        val master = timedMaster("2024-01-01T17:00", "2024-01-01T18:00")
+        val (occurrences, outcome) = expand(
+            master,
+            RecurrenceRule(
+                freq = Frequency.Daily,
+                byHour = listOf(9, 17),
+                byOccurrencePosition = listOf(2),
+                occurrenceCount = 3,
+            ),
+            windowStart = instant("2024-01-01T00:00"),
+            windowEnd = instant("2024-01-05T00:00"),
+        )
+        assertEquals(Completed, outcome)
+        assertEquals(
+            listOf("2024-01-01T17:00", "2024-01-02T17:00", "2024-01-03T17:00").map(::ldt),
+            occurrences.map { it.bounds.startWallClock },
+        )
+    }
 
     // region core FREQ / INTERVAL / COUNT / UNTIL
 

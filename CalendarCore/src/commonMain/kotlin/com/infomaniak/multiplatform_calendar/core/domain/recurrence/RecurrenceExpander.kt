@@ -28,6 +28,9 @@ import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOut
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome.TruncatedByOccurrenceCap
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.RecurrenceExpander.isNonInstance
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Daily
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Hourly
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Minutely
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Secondly
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Weekly
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRule
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.forDailyPrecision
@@ -39,6 +42,9 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
@@ -110,10 +116,7 @@ internal object RecurrenceExpander {
         maxEmitted: Int = Int.MAX_VALUE,
         onInstance: (startLocal: LocalDateTime, startInstant: Instant, endLocal: LocalDateTime) -> Unit,
     ): ExpansionOutcome {
-        // UI occurrence expansion has daily precision: preserve the original RRULE on the
-        // event, but ignore time selectors and treat sub-daily frequencies as daily.
-        // COUNT now counts displayed days rather than sub-daily RFC occurrences.
-        val dailyRule = rrule.forDailyPrecision()
+        // The raw RFC walker is also used for truncation and series splitting.
         val masterTiming = MasterTiming.of(master, defaultZone)
         val dtStart = master.bounds.startWallClock
 
@@ -121,12 +124,12 @@ internal object RecurrenceExpander {
         var generated = 0
         var scanned = 0
         var consecutiveEmptyPeriods = 0
-        var periodIndex = fastForwardIndex(dtStart, masterTiming, dailyRule, inputStart)
+        var periodIndex = fastForwardIndex(dtStart, masterTiming, rrule, inputStart)
 
         while (true) {
             currentCoroutineContext().ensureActive()
 
-            val candidates = candidateStarts(dtStart, dailyRule, periodIndex)
+            val candidates = candidateStarts(dtStart, masterTiming.startZone, rrule, periodIndex)
 
             var countedInPeriod = false
             for (occurrenceStartLocal in candidates) {
@@ -142,7 +145,7 @@ internal object RecurrenceExpander {
                 // scanning to the empty-period cap. It becomes the real start once the gap check passes.
                 val occurrenceStartInstant = masterTiming.resolvedStartInstant(occurrenceStartLocal)
                 val isExpansionComplete =
-                    isExpansionComplete(dailyRule, count, occurrenceStartLocal, occurrenceStartInstant, inputEnd)
+                    isExpansionComplete(rrule, count, occurrenceStartLocal, occurrenceStartInstant, inputEnd)
                 if (isExpansionComplete) return Completed
 
                 // Skip candidates that are not real instances of the set (pre-DTSTART or DST gap), without counting them.
@@ -211,10 +214,11 @@ internal object RecurrenceExpander {
      */
     private fun candidateStarts(
         dtStart: LocalDateTime,
+        zone: TimeZone,
         rrule: RecurrenceRule,
         periodIndex: Int,
     ): List<LocalDateTime> {
-        val starts = RecurrenceCandidateSet.startsInPeriod(dtStart, rrule, periodIndex)
+        val starts = RecurrenceCandidateSet.startsInPeriod(dtStart, zone, rrule, periodIndex)
         return if (periodIndex == 0 && dtStart !in starts) (starts + dtStart).sorted() else starts
     }
 
@@ -236,6 +240,9 @@ internal object RecurrenceExpander {
     ): Int {
         if (rrule.occurrenceCount != null) return 0
         val periodSpan = when (rrule.freq) {
+            Secondly -> rrule.interval.seconds
+            Minutely -> rrule.interval.minutes
+            Hourly -> rrule.interval.hours
             Daily -> rrule.interval.days
             Weekly -> (rrule.interval * 7).days
             else -> return 0
@@ -248,4 +255,3 @@ internal object RecurrenceExpander {
         return wholePeriodsBefore.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
     }
 }
-

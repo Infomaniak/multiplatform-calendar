@@ -249,36 +249,36 @@ class RecurrenceExpanderTest {
     // region sub-daily FREQ
 
     @Test
-    fun hourlyStepsEveryIntervalHours() = runTest {
+    fun hourlyRuleIsDisplayedOncePerDayRegardlessOfSubdailyInterval() = runTest {
         val master = timedMaster("2024-01-01T09:00", "2024-01-01T09:30")
         val (occ, _) = expand(
             master,
             RecurrenceRule(freq = Frequency.Hourly, interval = 6, occurrenceCount = 4),
             windowStart = instant("2024-01-01T00:00"),
-            windowEnd = instant("2024-01-02T12:00"),
+            windowEnd = instant("2024-01-05T12:00"),
         )
         assertEquals(
             listOf(
                 ldt("2024-01-01T09:00"),
-                ldt("2024-01-01T15:00"),
-                ldt("2024-01-01T21:00"),
-                ldt("2024-01-02T03:00"),
+                ldt("2024-01-02T09:00"),
+                ldt("2024-01-03T09:00"),
+                ldt("2024-01-04T09:00"),
             ),
             occ.map { it.bounds.startWallClock },
         )
     }
 
     @Test
-    fun secondlyStepsEverySecond() = runTest {
+    fun secondlyRuleIsDisplayedOncePerDay() = runTest {
         val master = timedMaster("2024-01-01T09:00:00", "2024-01-01T09:00:00")
         val (occ, _) = expand(
             master,
             RecurrenceRule(freq = Frequency.Secondly, occurrenceCount = 3),
             windowStart = instant("2024-01-01T00:00:00"),
-            windowEnd = instant("2024-01-02T00:00:00"),
+            windowEnd = instant("2024-01-05T00:00:00"),
         )
         assertEquals(
-            listOf(ldt("2024-01-01T09:00:00"), ldt("2024-01-01T09:00:01"), ldt("2024-01-01T09:00:02")),
+            listOf(ldt("2024-01-01T09:00:00"), ldt("2024-01-02T09:00:00"), ldt("2024-01-03T09:00:00")),
             occ.map { it.bounds.startWallClock },
         )
     }
@@ -702,7 +702,7 @@ class RecurrenceExpanderTest {
     // region sub-daily BYHOUR / BYMINUTE / BYSECOND
 
     @Test
-    fun dailyByHourExpandsWithinDay() = runTest {
+    fun dailyByHourIsIgnoredByDayPrecision() = runTest {
         val master = timedMaster("2024-01-01T09:00", "2024-01-01T10:00")
         val (occ, _) = expand(
             master,
@@ -712,15 +712,15 @@ class RecurrenceExpanderTest {
         )
         assertEquals(
             listOf(
-                ldt("2024-01-01T09:00"), ldt("2024-01-01T14:00"),
-                ldt("2024-01-02T09:00"), ldt("2024-01-02T14:00"),
+                ldt("2024-01-01T09:00"), ldt("2024-01-02T09:00"),
+                ldt("2024-01-03T09:00"), ldt("2024-01-04T09:00"),
             ),
             occ.map { it.bounds.startWallClock },
         )
     }
 
     @Test
-    fun dailyByHourAndByMinuteFormCartesianProduct() = runTest {
+    fun timeSelectorsCannotExpandOneDayIntoMultipleOccurrences() = runTest {
         val master = timedMaster("2024-01-01T09:00", "2024-01-01T09:30")
         val (occ, _) = expand(
             master,
@@ -730,8 +730,8 @@ class RecurrenceExpanderTest {
         )
         assertEquals(
             listOf(
-                ldt("2024-01-01T09:00"), ldt("2024-01-01T09:30"),
-                ldt("2024-01-01T10:00"), ldt("2024-01-01T10:30"),
+                ldt("2024-01-01T09:00"), ldt("2024-01-02T09:00"),
+                ldt("2024-01-03T09:00"), ldt("2024-01-04T09:00"),
             ),
             occ.map { it.bounds.startWallClock },
         )
@@ -900,69 +900,67 @@ class RecurrenceExpanderTest {
     // region sub-daily BY* expand/limit
 
     @Test
-    fun hourlyByMinuteExpandsWithinEachHour() = runTest {
+    fun hourlyByMinuteIsIgnored() = runTest {
         val master = timedMaster("2024-01-01T09:00", "2024-01-01T09:15")
         val (occ, _) = expand(
             master,
             RecurrenceRule(freq = Frequency.Hourly, byMinute = listOf(0, 30), occurrenceCount = 4),
             windowStart = instant("2024-01-01T00:00"),
-            windowEnd = instant("2024-01-02T00:00"),
+            windowEnd = instant("2024-01-06T00:00"),
         )
         assertEquals(
             listOf(
-                ldt("2024-01-01T09:00"), ldt("2024-01-01T09:30"),
-                ldt("2024-01-01T10:00"), ldt("2024-01-01T10:30"),
+                ldt("2024-01-01T09:00"), ldt("2024-01-02T09:00"),
+                ldt("2024-01-03T09:00"), ldt("2024-01-04T09:00"),
             ),
             occ.map { it.bounds.startWallClock },
         )
     }
 
     @Test
-    fun minutelyBySecondExpandsWithinEachMinute() = runTest {
+    fun minutelyBySecondIsIgnored() = runTest {
         val master = timedMaster("2024-01-01T09:00:00", "2024-01-01T09:01:00")
         val (occ, _) = expand(
             master,
             RecurrenceRule(freq = Frequency.Minutely, bySecond = listOf(0, 30), occurrenceCount = 4),
             windowStart = instant("2024-01-01T00:00"),
-            windowEnd = instant("2024-01-02T00:00"),
+            windowEnd = instant("2024-01-06T00:00"),
         )
         assertEquals(
             listOf(
-                ldt("2024-01-01T09:00:00"), ldt("2024-01-01T09:00:30"),
-                ldt("2024-01-01T09:01:00"), ldt("2024-01-01T09:01:30"),
+                ldt("2024-01-01T09:00:00"), ldt("2024-01-02T09:00:00"),
+                ldt("2024-01-03T09:00:00"), ldt("2024-01-04T09:00:00"),
             ),
             occ.map { it.bounds.startWallClock },
         )
     }
 
     @Test
-    fun hourlyByHourLimitsWhichHoursCount() = runTest {
+    fun hourlyByHourIsIgnored() = runTest {
         val master = timedMaster("2024-01-01T09:00", "2024-01-01T09:15")
         val (occ, _) = expand(
             master,
             RecurrenceRule(freq = Frequency.Hourly, byHour = listOf(9, 12), occurrenceCount = 3),
             windowStart = instant("2024-01-01T00:00"),
-            windowEnd = instant("2024-01-03T00:00"),
+            windowEnd = instant("2024-01-04T00:00"),
         )
-        // 09:00 (DTSTART), 12:00, then next day's 09:00.
         assertEquals(
-            listOf(ldt("2024-01-01T09:00"), ldt("2024-01-01T12:00"), ldt("2024-01-02T09:00")),
+            listOf(ldt("2024-01-01T09:00"), ldt("2024-01-02T09:00"), ldt("2024-01-03T09:00")),
             occ.map { it.bounds.startWallClock },
         )
     }
 
     @Test
-    fun minutelyByMinuteLimitsWhichMinutesCount() = runTest {
+    fun minutelyByMinuteIsIgnored() = runTest {
         val master = timedMaster("2024-01-01T09:00:00", "2024-01-01T09:01:00")
         val (occ, _) = expand(
             master,
             RecurrenceRule(freq = Frequency.Minutely, byMinute = listOf(0, 15), occurrenceCount = 3),
             windowStart = instant("2024-01-01T00:00"),
-            windowEnd = instant("2024-01-02T00:00"),
+            windowEnd = instant("2024-01-04T00:00"),
         )
-        // BYMINUTE limits MINUTELY: 09:00 (DTSTART), 09:15, then next hour's 10:00.
         assertEquals(
-            listOf(ldt("2024-01-01T09:00:00"), ldt("2024-01-01T09:15:00"), ldt("2024-01-01T10:00:00")),
+            listOf(ldt("2024-01-01T09:00:00"), ldt("2024-01-02T09:00:00"), ldt("2024-01-03T09:00:00")),
             occ.map { it.bounds.startWallClock },
         )
     }
@@ -1047,8 +1045,8 @@ class RecurrenceExpanderTest {
     }
 
     @Test
-    fun denseSeriesStartingLongBeforeTheWindowFastForwardsInsteadOfScanning() = runTest {
-        // A years-old FREQ=SECONDLY reaching a tiny window must not step through ~1.6e8 pre-window seconds.
+    fun oldSecondlySeriesFastForwardsUsingDailyPeriods() = runTest {
+        // Sub-daily frequencies are normalized before the fast-forward calculation.
         val master = timedMaster("2020-01-01T00:00:00", "2020-01-01T00:00:01")
         val (occ, outcome) = expand(
             master,
@@ -1060,31 +1058,27 @@ class RecurrenceExpanderTest {
         assertEquals(
             listOf(
                 ldt("2025-01-01T00:00:00"),
-                ldt("2025-01-01T00:00:01"),
-                ldt("2025-01-01T00:00:02"),
-                ldt("2025-01-01T00:00:03"),
-                ldt("2025-01-01T00:00:04"),
             ),
             occ.map { it.bounds.startWallClock },
         )
     }
 
     @Test
-    fun countedSeriesIsNotFastForwardedSoEveryInstanceStillCounts() = runTest {
+    fun countedSubdailySeriesCountsDisplayedDays() = runTest {
         // With COUNT the fast-forward is disabled: the 3 counted instances are the first ones from DTSTART.
         val master = timedMaster("2020-01-01T00:00:00", "2020-01-01T00:00:10")
         val (occ, outcome) = expand(
             master,
             RecurrenceRule(freq = Frequency.Secondly, occurrenceCount = 3),
             windowStart = instant("2020-01-01T00:00:00"),
-            windowEnd = instant("2020-01-02T00:00:00"),
+            windowEnd = instant("2020-01-04T00:00:00"),
         )
         assertEquals(Completed, outcome)
         assertEquals(
             listOf(
                 ldt("2020-01-01T00:00:00"),
-                ldt("2020-01-01T00:00:01"),
-                ldt("2020-01-01T00:00:02"),
+                ldt("2020-01-02T00:00:00"),
+                ldt("2020-01-03T00:00:00"),
             ),
             occ.map { it.bounds.startWallClock },
         )

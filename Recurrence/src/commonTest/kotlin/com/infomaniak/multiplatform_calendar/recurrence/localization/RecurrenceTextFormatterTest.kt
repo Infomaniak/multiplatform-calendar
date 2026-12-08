@@ -43,9 +43,9 @@ class RecurrenceTextFormatterTest {
     @Test
     fun frequency_intervalOne_selectsTheExpectedResourceForEveryFrequency() = runTest {
         val expectations = mapOf(
-            Frequency.Secondly to "recurrence_every_second",
-            Frequency.Minutely to "recurrence_every_minute",
-            Frequency.Hourly to "recurrence_every_hour",
+            Frequency.Secondly to "recurrence_every_day",
+            Frequency.Minutely to "recurrence_every_day",
+            Frequency.Hourly to "recurrence_every_day",
             Frequency.Daily to "recurrence_every_day",
             Frequency.Weekly to "recurrence_every_week | recurrence_weekday_wednesday",
             Frequency.Monthly to "recurrence_every_month | recurrence_on_month_days(recurrence_month_day(30))",
@@ -60,9 +60,9 @@ class RecurrenceTextFormatterTest {
     @Test
     fun frequency_intervalGreaterThanOne_selectsTheExpectedPluralForEveryFrequency() = runTest {
         val expectations = mapOf(
-            Frequency.Secondly to "recurrence_every_n_seconds[2](2)",
-            Frequency.Minutely to "recurrence_every_n_minutes[2](2)",
-            Frequency.Hourly to "recurrence_every_n_hours[2](2)",
+            Frequency.Secondly to "recurrence_every_day",
+            Frequency.Minutely to "recurrence_every_day",
+            Frequency.Hourly to "recurrence_every_day",
             Frequency.Daily to "recurrence_every_n_days[2](2)",
             Frequency.Weekly to "recurrence_every_n_weeks[2](2) | recurrence_weekday_wednesday",
             Frequency.Monthly to "recurrence_every_n_months[2](2) | recurrence_on_month_days(recurrence_month_day(30))",
@@ -72,6 +72,22 @@ class RecurrenceTextFormatterTest {
         expectations.forEach { (frequency, expected) ->
             assertEquals(expected, format(RecurrenceRule(freq = frequency, interval = 2)), "for $frequency")
         }
+    }
+
+    @Test
+    fun fullPrecisionPreservesSubdailyFrequency() = runTest {
+        assertEquals(
+            "recurrence_every_n_hours[6](6)",
+            format(RecurrenceRule(freq = Frequency.Hourly, interval = 6), limitToDaily = false),
+        )
+    }
+
+    @Test
+    fun dailyPrecisionOmitsTimeSelectors() = runTest {
+        assertEquals(
+            "recurrence_every_day",
+            format(RecurrenceRule(freq = Frequency.Daily, byHour = listOf(9, 17), bySecond = listOf(0, 30))),
+        )
     }
 
     @Test
@@ -179,7 +195,7 @@ class RecurrenceTextFormatterTest {
     }
 
     @Test
-    fun timeSelectors_areSortedAndDeduplicated() = runTest {
+    fun timeSelectors_areSortedAndDeduplicatedWhenFullPrecisionIsRequested() = runTest {
         assertEquals(
             "recurrence_every_day | recurrence_at_hours(8 & 17) | recurrence_at_minutes(15 & 45) | " +
                     "recurrence_at_seconds(0 & 30)",
@@ -190,6 +206,7 @@ class RecurrenceTextFormatterTest {
                     byMinute = listOf(45, 15),
                     bySecond = listOf(30, 0),
                 ),
+                limitToDaily = false,
             ),
         )
     }
@@ -303,6 +320,7 @@ class RecurrenceTextFormatterTest {
                     ),
                     byOccurrencePosition = listOf(1),
                 ),
+                limitToDaily = false,
             ),
         )
     }
@@ -338,6 +356,7 @@ class RecurrenceTextFormatterTest {
                     byHour = listOf(9, 17),
                     byOccurrencePosition = listOf(-1),
                 ),
+                limitToDaily = false,
             ),
         )
     }
@@ -439,7 +458,8 @@ class RecurrenceTextFormatterTest {
     private suspend fun format(
         rule: RecurrenceRule,
         timeZone: TimeZone? = null,
-    ): String = formatter.format(rule, start, timeZone)
+        limitToDaily: Boolean = true,
+    ): String = formatter.format(rule, start, timeZone, limitToDaily)
 
     private companion object {
         val WEEKDAYS = listOf(

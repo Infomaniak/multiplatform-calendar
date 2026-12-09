@@ -333,6 +333,12 @@ public class CalendarManager internal constructor(
         MeetRoom(url, descriptionBlock = meetRoomDescriptionBlock(url))
     }
 
+    /** A room on [url], with the same localized description block as a generated one. [url] is not validated. */
+    @Throws(CancellationException::class, CalendarSdkException::class)
+    public suspend fun meetRoomOf(url: String): MeetRoom = sdkCaller(operation = "create a kMeet room from its URL") {
+        MeetRoom(url, descriptionBlock = meetRoomDescriptionBlock(url))
+    }
+
     /** The colors to choose from within [calendarId], led by the calendar's own as the default one, names localized. */
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun getColorChoices(calendarId: CalendarId): List<NamedColor> = sdkCaller(

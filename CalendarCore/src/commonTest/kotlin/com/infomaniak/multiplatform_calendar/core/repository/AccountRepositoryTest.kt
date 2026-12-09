@@ -56,6 +56,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -155,6 +156,35 @@ class AccountRepositoryTest : RobolectricTestsBase() {
         repository.storeCredentials(accountId, credentials)
 
         assertEquals(setOf(accountId), repository.currentAccountIdsFlow.first())
+    }
+
+    @Test
+    fun observeVisibility_isVisibleByDefault_andFollowsUpdates() = runTest {
+        val repository = createRepositoryWithLocalAuthCalls()
+        val accountId = AccountId(15)
+        val credentials = DavAccount(baseUrl = "https://dav.example", username = "john", password = "secret")
+
+        repository.storeCredentials(accountId, credentials)
+        assertTrue(repository.observeVisibility(accountId).first())
+
+        repository.updateVisibility(accountId, isVisible = false)
+        assertFalse(repository.observeVisibility(accountId).first())
+
+        repository.updateVisibility(accountId, isVisible = true)
+        assertTrue(repository.observeVisibility(accountId).first())
+    }
+
+    @Test
+    fun storeCredentials_existingHiddenAccount_staysHidden() = runTest {
+        val repository = createRepositoryWithLocalAuthCalls()
+        val accountId = AccountId(16)
+        val credentials = DavAccount(baseUrl = "https://dav.example", username = "john", password = "old")
+
+        repository.storeCredentials(accountId, credentials)
+        repository.updateVisibility(accountId, isVisible = false)
+        repository.storeCredentials(accountId, credentials.copy(password = "new"))
+
+        assertFalse(repository.observeVisibility(accountId).first())
     }
 
     @Test

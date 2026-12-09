@@ -33,6 +33,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -82,6 +83,19 @@ public class AccountManager internal constructor(
                 calendarBookableResourcesManager.bookableResourcesManager.removeAccount(accountId)
                 calendarOrganisationsManager.organisationsManager.removeAccount(accountId)
             }
+        }
+    }
+
+    @Throws(CalendarSdkException::class, CancellationException::class)
+    public suspend fun updateAccountVisibility(accountId: AccountId, visible: Boolean): Unit = withContext(Dispatchers.Default) {
+        sdkCaller(operation = "update account $accountId visibility to $visible") {
+            accountRepository.updateVisibility(accountId, visible)
+        }
+    }
+
+    public fun observeAccountVisibility(accountId: AccountId): Flow<Boolean> {
+        return sdkCaller.flow(operation = "observe account $accountId visibility") {
+            accountRepository.observeVisibility(accountId)
         }
     }
 

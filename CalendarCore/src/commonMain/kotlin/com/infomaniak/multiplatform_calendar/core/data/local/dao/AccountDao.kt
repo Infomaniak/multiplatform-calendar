@@ -55,7 +55,13 @@ internal interface AccountDao {
     suspend fun updateVisibility(accountId: AccountId, isVisible: Boolean): Int
 
     @Query("SELECT isVisible FROM accounts WHERE id = :accountId")
+    suspend fun getVisibility(accountId: AccountId): Boolean?
+
+    @Query("SELECT isVisible FROM accounts WHERE id = :accountId")
     fun observeVisibility(accountId: AccountId): Flow<Boolean?>
+
+    @Query("SELECT id FROM accounts WHERE isVisible = 0")
+    suspend fun getHiddenAccountIds(): List<AccountId>
 
     @Query("SELECT id FROM accounts WHERE isVisible = 0")
     fun observeHiddenAccountIds(): Flow<List<AccountId>>

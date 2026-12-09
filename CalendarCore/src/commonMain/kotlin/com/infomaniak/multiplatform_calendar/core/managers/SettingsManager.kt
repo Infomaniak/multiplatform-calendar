@@ -66,7 +66,7 @@ public class SettingsManager internal constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     public fun observeCalendarNotificationSettings(): Flow<Map<CalendarId, CalendarNotificationSettings>> {
         return sdkCaller.flow(operation = "observe calendar notification settings") {
-            accountRepository.currentAccountIdsFlow.flatMapLatest { accountIds ->
+            accountRepository.withoutHiddenAccounts(accountRepository.currentAccountIdsFlow).flatMapLatest { accountIds ->
                 if (accountIds.isEmpty()) {
                     flowOf(emptyMap())
                 } else {

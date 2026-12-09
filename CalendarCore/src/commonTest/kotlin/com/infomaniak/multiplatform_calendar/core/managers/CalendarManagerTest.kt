@@ -19,9 +19,15 @@ package com.infomaniak.multiplatform_calendar.core.managers
 
 import com.infomaniak.multiplatform_calendar.core.RobolectricTestsBase
 import com.infomaniak.multiplatform_calendar.core.data.local.CalendarDatabase
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.AlarmEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.CalendarEntity
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventContentEntity
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventEntity
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventTimingEntity
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventWithRawIcs
 import com.infomaniak.multiplatform_calendar.core.data.local.getCalendarDatabase
 import com.infomaniak.multiplatform_calendar.core.data.remote.AuthDataSource
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
 import com.infomaniak.multiplatform_calendar.core.localization.meetRoomDescriptionBlock
 import com.infomaniak.multiplatform_calendar.core.data.repository.AccountRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.CalendarRepository
@@ -33,6 +39,7 @@ import com.infomaniak.multiplatform_calendar.core.repository.event.FakeCaldavCli
 import com.infomaniak.multiplatform_calendar.core.repository.event.FakeContactsLookup
 import com.infomaniak.multiplatform_calendar.core.utils.DatabaseProviderFactory
 import com.infomaniak.multiplatform_calendar.core.utils.SyncCoordinator
+import com.infomaniak.multiplatform_calendar.core.utils.upsert
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.CalendarSyncRemoteSource
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.DavAccount
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavCalendar
@@ -49,14 +56,22 @@ import io.ktor.client.engine.mock.MockEngine
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
 
 class CalendarManagerTest : RobolectricTestsBase() {
 
@@ -138,6 +153,114 @@ class CalendarManagerTest : RobolectricTestsBase() {
         firstSync.await()
 
         assertEquals(2, remote.syncCollectionCalls)
+    }
+
+    @Test
+    fun syncEvents_skipsHiddenAccounts() = runTest {
+        val accountId = AccountId(44)
+        val remote = CountingCalendarSyncRemoteSource(calendarUrl = "https://dav.example/calendars/user/hidden/")
+        val accountRepository = createAccountRepository()
+        accountRepository.storeCredentials(
+            accountId = accountId,
+            credentials = DavAccount(baseUrl = "https://dav.example", username = "user", password = "secret"),
+        )
+        accountRepository.updateVisibility(accountId, isVisible = false)
+
+        createManager(remote, accountRepository).syncEvents()
+
+        assertEquals(0, remote.syncCollectionCalls)
+    }
+
+    @Test
+    fun observeCalendars_leavesOutHiddenAccounts() = runTest {
+        val accountId = AccountId(45)
+        val remote = CountingCalendarSyncRemoteSource(calendarUrl = "https://dav.example/calendars/user/team/")
+        val accountRepository = createAccountRepository()
+        accountRepository.storeCredentials(
+            accountId = accountId,
+            credentials = DavAccount(baseUrl = "https://dav.example", username = "user", password = "secret"),
+        )
+        val manager = createManager(remote, accountRepository)
+        manager.syncEvents()
+        val hasCalendars = Channel<Boolean>(Channel.UNLIMITED)
+        backgroundScope.launch { manager.observeCalendars().collect { hasCalendars.send(it.isNotEmpty()) } }
+        assertTrue(hasCalendars.receive())
+
+        accountRepository.updateVisibility(accountId, isVisible = false)
+        assertFalse(hasCalendars.receive())
+
+        accountRepository.updateVisibility(accountId, isVisible = true)
+        assertTrue(hasCalendars.receive())
+    }
+
+    @Test
+    fun observeCalendars_lastAccountRemoved_emitsNoCalendar() = runTest {
+        val accountId = AccountId(47)
+        val remote = CountingCalendarSyncRemoteSource(calendarUrl = "https://dav.example/calendars/user/last/")
+        val accountRepository = createAccountRepository()
+        accountRepository.storeCredentials(
+            accountId = accountId,
+            credentials = DavAccount(baseUrl = "https://dav.example", username = "user", password = "secret"),
+        )
+        val manager = createManager(remote, accountRepository)
+        manager.syncEvents()
+        val hasCalendars = Channel<Boolean>(Channel.UNLIMITED)
+        backgroundScope.launch { manager.observeCalendars().collect { hasCalendars.send(it.isNotEmpty()) } }
+        assertTrue(hasCalendars.receive())
+
+        accountRepository.removeCredentials(accountId)
+
+        assertFalse(hasCalendars.receive())
+    }
+
+    @Test
+    fun observeUpcomingAlarms_leavesOutHiddenAccounts() = runTest {
+        val accountId = AccountId(46)
+        val calendarId = CalendarId("https://dav.example/calendars/user/alarms/")
+        val accountRepository = createAccountRepository()
+        accountRepository.storeCredentials(
+            accountId = accountId,
+            credentials = DavAccount(baseUrl = "https://dav.example", username = "user", password = "secret"),
+        )
+        database.calendarDao().insert(CalendarEntity(id = calendarId, accountId = accountId, displayName = "Alarms", color = null, isVisible = true))
+        val dtStart = LocalDateTime(2026, 6, 15, 10, 0)
+        val timing = EventTimingEntity(
+            dtStart = dtStart,
+            dtEndEffective = LocalDateTime(2026, 6, 15, 11, 0),
+            startTimeZone = TimeZone.UTC.id,
+            endTimeZone = TimeZone.UTC.id,
+            dtStartInstantMs = dtStart.toInstant(TimeZone.UTC).toEpochMilliseconds(),
+            dtEndInstantMs = LocalDateTime(2026, 6, 15, 11, 0).toInstant(TimeZone.UTC).toEpochMilliseconds(),
+            isAllDay = false,
+        )
+        val event = EventEntity(
+            id = EventId("event://alarmed"),
+            calendarId = calendarId,
+            content = EventContentEntity(
+                summary = "Alarmed",
+                timing = timing,
+                alarms = listOf(AlarmEntity(action = "DISPLAY", triggerRelative = (-15).minutes)),
+            ),
+            etag = "1",
+        )
+        database.eventDao().upsert(listOf(EventWithRawIcs(event, "")))
+        val manager = createManager(FakeCaldavClient(), accountRepository)
+        val alarmCounts = Channel<Int>(Channel.UNLIMITED)
+        backgroundScope.launch {
+            manager.observeUpcomingAlarms(
+                limit = 10,
+                horizon = 1.days,
+                from = LocalDateTime(2026, 6, 15, 0, 0).toInstant(TimeZone.UTC),
+                timeZone = TimeZone.UTC,
+            ).collect { alarmCounts.send(it.size) }
+        }
+        assertEquals(1, alarmCounts.receive())
+
+        accountRepository.updateVisibility(accountId, isVisible = false)
+        assertEquals(0, alarmCounts.receive())
+
+        accountRepository.updateVisibility(accountId, isVisible = true)
+        assertEquals(1, alarmCounts.receive())
     }
 
     @Test
@@ -286,6 +409,7 @@ class CalendarManagerTest : RobolectricTestsBase() {
     private fun createAccountRepository(): AccountRepository = AccountRepository(
         accountDao = database.accountDao(),
         authDataSource = AuthDataSource(HttpClient(MockEngine { error("AuthDataSource must not be called in this test") })),
+        dropCaldavConnections = {},
     )
 
     private class BlockingCalendarSyncRemoteSource(

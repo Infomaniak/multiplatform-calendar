@@ -236,6 +236,13 @@ Two rough edges are worth knowing about, both coming from upstream rather than f
 a row has the defaults. A calendar can disable each `NotificationTopic` on its own (`calendar_disabled_notification_topics`), so
 that a new topic notifies everywhere. On Apple, `observeCalendarNotificationSettingsByIdValue` keys the calendars by URL.
 
+### Account visibility
+
+`AccountManager.updateAccountVisibility` hides an account on the device (`accounts.isVisible`): its calendars, events, upcoming
+alarms and notification settings leave every list, and it is no longer synced. APIs taking an id still read it. Showing it again
+does not sync it: the app triggers the sync. `observeAccountsVisibility` follows every account at once
+(`observeAccountsVisibilityByIdValue` on Apple).
+
 ### Bookable resources
 
 `BookableResourcesManager` reads the bookable resources API on `calendar.<domain>` and keeps only the `meeting_room`

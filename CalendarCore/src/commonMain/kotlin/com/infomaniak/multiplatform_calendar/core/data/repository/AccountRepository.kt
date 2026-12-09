@@ -88,6 +88,10 @@ internal class AccountRepository(
 
     fun observeVisibility(accountId: AccountId): Flow<Boolean> = accountDao.observeVisibility(accountId).map { it ?: true }
 
+    fun observeVisibilities(): Flow<Map<AccountId, Boolean>> {
+        return accountDao.observeVisibilities().distinctUntilChanged()
+    }
+
     fun observeHiddenAccountIds(): Flow<Set<AccountId>> {
         return accountDao.observeHiddenAccountIds().map { it.toSet() }.distinctUntilChanged()
     }

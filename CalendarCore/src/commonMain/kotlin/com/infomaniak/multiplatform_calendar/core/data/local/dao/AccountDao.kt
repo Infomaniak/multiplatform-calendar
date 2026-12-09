@@ -19,6 +19,7 @@ package com.infomaniak.multiplatform_calendar.core.data.local.dao
 
 import androidx.room3.Dao
 import androidx.room3.Insert
+import androidx.room3.MapColumn
 import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.AccountEntity
@@ -59,6 +60,9 @@ internal interface AccountDao {
 
     @Query("SELECT isVisible FROM accounts WHERE id = :accountId")
     fun observeVisibility(accountId: AccountId): Flow<Boolean?>
+
+    @Query("SELECT id, isVisible FROM accounts")
+    fun observeVisibilities(): Flow<Map<@MapColumn("id") AccountId, @MapColumn("isVisible") Boolean>>
 
     @Query("SELECT id FROM accounts WHERE isVisible = 0")
     suspend fun getHiddenAccountIds(): List<AccountId>

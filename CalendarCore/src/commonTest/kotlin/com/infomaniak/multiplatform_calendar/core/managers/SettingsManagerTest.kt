@@ -19,6 +19,7 @@ package com.infomaniak.multiplatform_calendar.core.managers
 
 import com.infomaniak.multiplatform_calendar.core.RobolectricTestsBase
 import com.infomaniak.multiplatform_calendar.core.data.local.CalendarDatabase
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.CalendarEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.getCalendarDatabase
 import com.infomaniak.multiplatform_calendar.core.data.remote.AuthDataSource
 import com.infomaniak.multiplatform_calendar.core.data.repository.AccountRepository
@@ -74,6 +75,21 @@ class SettingsManagerTest : RobolectricTestsBase() {
         assertEquals(emptyMap(), emissions.receive())
 
         accountRepository.removeCredentials(accountId)
+
+        assertEquals(emptyMap(), emissions.receive())
+    }
+
+    @Test
+    fun observeCalendarNotificationSettings_leavesOutHiddenAccounts() = runTest(timeout = 10.seconds) {
+        val accountId = AccountId(2)
+        val calendarId = CalendarId("https://dav.example/cal/work/")
+        accountRepository.storeCredentials(accountId, DavAccount(baseUrl = "https://dav.example", username = "u", password = "p"))
+        database.calendarDao().insert(CalendarEntity(id = calendarId, accountId = accountId, displayName = "Work", color = null))
+        val emissions = Channel<Map<CalendarId, CalendarNotificationSettings>>(Channel.UNLIMITED)
+        backgroundScope.launch { manager.observeCalendarNotificationSettings().collect(emissions::send) }
+        assertEquals(setOf(calendarId), emissions.receive().keys)
+
+        accountRepository.updateVisibility(accountId, isVisible = false)
 
         assertEquals(emptyMap(), emissions.receive())
     }

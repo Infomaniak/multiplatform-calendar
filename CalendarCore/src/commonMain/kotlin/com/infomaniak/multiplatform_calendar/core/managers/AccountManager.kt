@@ -64,11 +64,11 @@ public class AccountManager internal constructor(
     ): Unit = withContext(Dispatchers.Default) {
         sdkCaller(operation = "initAccount $accountId") {
             accountLifecycleMutex.withLock {
-                accountRepository.storeCredentials(accountId, credentials.toRemote(appEnvironment))
                 contactsManager.initAccount(accountId, accessToken)
                 meetManager.initAccount(accountId, accessToken)
                 calendarBookableResourcesManager.bookableResourcesManager.initAccount(accountId, accessToken)
                 calendarOrganisationsManager.organisationsManager.initAccount(accountId, accessToken)
+                accountRepository.storeCredentials(accountId, credentials.toRemote(appEnvironment))
             }
         }
     }
@@ -86,6 +86,7 @@ public class AccountManager internal constructor(
         }
     }
 
+    /** A hidden account is left out of every calendar, event and notification list, and is no longer synced. */
     @Throws(CalendarSdkException::class, CancellationException::class)
     public suspend fun updateAccountVisibility(accountId: AccountId, visible: Boolean): Unit = withContext(Dispatchers.Default) {
         sdkCaller(operation = "update account $accountId visibility to $visible") {

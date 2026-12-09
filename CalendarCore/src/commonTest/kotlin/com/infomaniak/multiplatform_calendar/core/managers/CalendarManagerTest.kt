@@ -21,6 +21,7 @@ import com.infomaniak.multiplatform_calendar.core.RobolectricTestsBase
 import com.infomaniak.multiplatform_calendar.core.data.local.CalendarDatabase
 import com.infomaniak.multiplatform_calendar.core.data.local.getCalendarDatabase
 import com.infomaniak.multiplatform_calendar.core.data.remote.AuthDataSource
+import com.infomaniak.multiplatform_calendar.core.localization.meetRoomDescriptionBlock
 import com.infomaniak.multiplatform_calendar.core.data.repository.AccountRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.CalendarRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.EventRepository
@@ -131,6 +132,16 @@ class CalendarManagerTest : RobolectricTestsBase() {
         firstSync.await()
 
         assertEquals(2, remote.syncCollectionCalls)
+    }
+
+    @Test
+    fun meetRoomOf_carriesTheDescriptionBlockOfItsUrl() = runTest {
+        val url = "https://kmeet.infomaniak.com/my-room"
+
+        val meetRoom = createManager(FakeCaldavClient()).meetRoomOf(url)
+
+        assertEquals(url, meetRoom.url)
+        assertEquals(meetRoomDescriptionBlock(url), meetRoom.descriptionBlock)
     }
 
     private fun createManager(

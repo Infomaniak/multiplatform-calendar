@@ -30,8 +30,10 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.cancellation.CancellationException
@@ -77,6 +79,12 @@ internal class AccountRepository(
             _currentAccountIds.emit(currentIds - accountId)
         }
     }
+
+    suspend fun updateVisibility(accountId: AccountId, isVisible: Boolean) {
+        check(accountDao.updateVisibility(accountId, isVisible) > 0) { "Account $accountId not found" }
+    }
+
+    fun observeVisibility(accountId: AccountId): Flow<Boolean> = accountDao.observeVisibility(accountId).map { it ?: true }
 
     @Throws(CalendarSdkException::class, CancellationException::class)
     suspend fun retrieveDavCredential(authToken: AccessToken, login: String? = null): DavCredentials {

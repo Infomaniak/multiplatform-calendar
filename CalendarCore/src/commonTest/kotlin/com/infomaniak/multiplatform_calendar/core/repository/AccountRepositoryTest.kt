@@ -45,9 +45,11 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlin.coroutines.cancellation.CancellationException
@@ -56,6 +58,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -155,6 +158,44 @@ class AccountRepositoryTest : RobolectricTestsBase() {
         repository.storeCredentials(accountId, credentials)
 
         assertEquals(setOf(accountId), repository.currentAccountIdsFlow.first())
+    }
+
+    @Test
+    fun observeVisibility_isVisibleByDefault_andFollowsUpdates() = runTest {
+        val repository = createRepositoryWithLocalAuthCalls()
+        val accountId = AccountId(15)
+        val credentials = DavAccount(baseUrl = "https://dav.example", username = "john", password = "secret")
+
+        repository.storeCredentials(accountId, credentials)
+        val visibilities = Channel<Boolean>(Channel.UNLIMITED)
+        backgroundScope.launch { repository.observeVisibility(accountId).collect(visibilities::send) }
+        assertTrue(visibilities.receive())
+
+        repository.updateVisibility(accountId, isVisible = false)
+        assertFalse(visibilities.receive())
+
+        repository.updateVisibility(accountId, isVisible = true)
+        assertTrue(visibilities.receive())
+    }
+
+    @Test
+    fun updateVisibility_unknownAccount_throws() = runTest {
+        val repository = createRepositoryWithLocalAuthCalls()
+
+        assertFailsWith<IllegalStateException> { repository.updateVisibility(AccountId(19), isVisible = false) }
+    }
+
+    @Test
+    fun storeCredentials_existingHiddenAccount_staysHidden() = runTest {
+        val repository = createRepositoryWithLocalAuthCalls()
+        val accountId = AccountId(16)
+        val credentials = DavAccount(baseUrl = "https://dav.example", username = "john", password = "old")
+
+        repository.storeCredentials(accountId, credentials)
+        repository.updateVisibility(accountId, isVisible = false)
+        repository.storeCredentials(accountId, credentials.copy(password = "new"))
+
+        assertFalse(repository.observeVisibility(accountId).first())
     }
 
     @Test

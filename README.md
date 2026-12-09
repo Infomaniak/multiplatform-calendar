@@ -267,6 +267,7 @@ Editing a room keeps the `LOCATION` text; editing a place drops the room.
 of the CalDAV event, and `null` removes it. Like the web, the room also gets a localized block (`CalendarResources`) in
 `DESCRIPTION`, between the `/*---…---*/` markers the edit already hides: saving a new room appends its block in place of
 the previous room's, and removing the room removes it.
+`CalendarManager.meetRoomOf(url)` makes a `MeetRoom` of a URL the user edited, with the same block, without validating it.
 
 ### Invitation replies
 

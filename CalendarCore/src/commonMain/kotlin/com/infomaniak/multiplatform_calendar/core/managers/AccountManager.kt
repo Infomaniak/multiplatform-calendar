@@ -100,6 +100,10 @@ public class AccountManager internal constructor(
         }
     }
 
+    public fun observeAccountsVisibility(): Flow<Map<AccountId, Boolean>> {
+        return sdkCaller.flow(operation = "observe accounts visibility") { accountRepository.observeVisibilities() }
+    }
+
     @Throws(CalendarSdkException::class, CancellationException::class)
     public suspend fun retrieveDavCredential(authToken: AccessToken, login: String? = null): DavCredentials {
         return sdkCaller(operation = "retrieveDavCredential") {

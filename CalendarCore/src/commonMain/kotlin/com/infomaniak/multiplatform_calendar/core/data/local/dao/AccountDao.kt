@@ -57,6 +57,9 @@ internal interface AccountDao {
     @Query("SELECT isVisible FROM accounts WHERE id = :accountId")
     fun observeVisibility(accountId: AccountId): Flow<Boolean?>
 
+    @Query("SELECT * FROM accounts")
+    fun observeAll(): Flow<List<AccountEntity>>
+
     @Query("SELECT id FROM accounts WHERE isVisible = 0")
     fun observeHiddenAccountIds(): Flow<List<AccountId>>
 

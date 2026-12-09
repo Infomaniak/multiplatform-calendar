@@ -176,6 +176,18 @@ class AccountRepositoryTest : RobolectricTestsBase() {
     }
 
     @Test
+    fun observeVisibilities_followsEveryAccount() = runTest {
+        val repository = createRepositoryWithLocalAuthCalls()
+        val credentials = DavAccount(baseUrl = "https://dav.example", username = "john", password = "secret")
+        repository.storeCredentials(AccountId(17), credentials)
+        repository.storeCredentials(AccountId(18), credentials)
+
+        repository.updateVisibility(AccountId(18), isVisible = false)
+
+        assertEquals(mapOf(AccountId(17) to true, AccountId(18) to false), repository.observeVisibilities().first())
+    }
+
+    @Test
     fun storeCredentials_existingHiddenAccount_staysHidden() = runTest {
         val repository = createRepositoryWithLocalAuthCalls()
         val accountId = AccountId(16)

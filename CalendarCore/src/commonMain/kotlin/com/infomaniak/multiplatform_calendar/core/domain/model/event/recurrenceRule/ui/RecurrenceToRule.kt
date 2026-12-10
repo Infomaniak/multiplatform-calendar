@@ -30,6 +30,13 @@ import kotlinx.datetime.number
 import kotlinx.datetime.toInstant
 import kotlin.time.ExperimentalTime
 
+public fun UiRecurrence.toRecurrenceRule(timing: EventTiming): RecurrenceRule = when (this) {
+    is UiRecurrence.Preset -> type.toRecurrenceRule(timing)
+    is UiRecurrence.Custom -> value.toRecurrenceRule(timing)
+    is UiRecurrence.Unsupported -> original
+    UiRecurrence.None -> throw IllegalArgumentException("Cannot convert UiRecurrence.None to RecurrenceRule")
+}
+
 /** Converts a preset recurrence option into a [RecurrenceRule]. */
 public fun RecurrencePreset.toRecurrenceRule(timing: EventTiming): RecurrenceRule {
     val start = timing.recurrenceStartDate

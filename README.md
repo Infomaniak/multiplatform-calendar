@@ -140,7 +140,7 @@ instead (`CalendarBookableResourcesManager`, `CalendarOrganisationsManager`), wh
 `EventTiming`) and derive the account and the raw values (RRULE, …) themselves.
 `:CrashReport` is exported too (`CrashReport`, `CrashReportLevel`, `BreadcrumbType`), under `com.infomaniak.multiplatform_core.crashreport`.
 
-`:Network` is an `implementation` dependency of CalendarCore, Contacts, BookableResources and Organisations, and is **not** exported. Like `:Account`, it uses the
+`:Network` is an `implementation` dependency of Contacts, BookableResources and Organisations, an `api` one of CalendarCore, and is **not** exported. Like `:Account`, it uses the
 `com.infomaniak.multiplatform_core.*` package root and has no DI, so it can move to a shared KMP core.
 
 `:AppEnvironment` is an `api` dependency of CalendarCore, Contacts, Meet, BookableResources and Organisations, and is exported

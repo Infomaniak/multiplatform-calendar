@@ -34,6 +34,10 @@ kotlin {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_21)
         }
+
+        withHostTest {
+            isIncludeAndroidResources = false
+        }
     }
 
     iosArm64()
@@ -48,6 +52,12 @@ kotlin {
             implementation(kmpCalendar.ktor.client.content.negociation)
             implementation(kmpCalendar.ktor.client.json)
             implementation(kmpCalendar.kotlinx.serialization)
+        }
+
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(kmpCalendar.kotlinx.coroutines.test)
+            implementation(kmpCalendar.ktor.client.mock)
         }
 
         androidMain.dependencies {

@@ -10,8 +10,8 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.Month
 
-/** Entries of the mobile recurrence picker; Custom requires a [SimpleRecurrence]. */
-public enum class RecurrencePreset { None, Daily, Weekly, Monthly, Yearly, Custom }
+/** Predefined recurrence options for the mobile picker (excluding None and Custom). */
+public enum class RecurrencePreset { Daily, Weekly, Monthly, Yearly }
 
 /** Settings exposed by the mobile custom recurrence form. */
 public data class SimpleRecurrence(

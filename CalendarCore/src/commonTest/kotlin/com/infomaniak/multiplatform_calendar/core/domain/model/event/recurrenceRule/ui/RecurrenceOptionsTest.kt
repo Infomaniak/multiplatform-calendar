@@ -1,7 +1,19 @@
 /*
  * Infomaniak Calendar - Multiplatform
  * Copyright (C) 2026 Infomaniak Network SA
- * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 package com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrenceRule.ui
 
@@ -25,7 +37,8 @@ class RecurrenceOptionsTest {
                 MonthlyMode.DayOfMonth(21),
                 MonthlyMode.FirstWeekday(DayOfWeek.MONDAY),
                 MonthlyMode.LastWeekday(DayOfWeek.MONDAY),
-            ), date.monthlyRecurrenceOptions(),
+            ),
+            date.monthlyRecurrenceOptions(),
         )
     }
 
@@ -36,7 +49,8 @@ class RecurrenceOptionsTest {
                 YearlyMode.FixedDate(Month.DECEMBER, 21),
                 YearlyMode.FirstWeekday(Month.DECEMBER, DayOfWeek.MONDAY),
                 YearlyMode.LastWeekday(Month.DECEMBER, DayOfWeek.MONDAY),
-            ), LocalDate(2026, 12, 21).yearlyRecurrenceOptions(),
+            ),
+            LocalDate(2026, 12, 21).yearlyRecurrenceOptions(),
         )
     }
 

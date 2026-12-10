@@ -22,6 +22,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventTiming
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRule
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceUntil
+import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 
 /** Unsupported must retain its original RRULE when an unrelated field is edited. */
@@ -76,7 +77,7 @@ public fun RecurrenceRule?.toUiRecurrence(timing: EventTiming): UiRecurrence {
             RecurrencePattern.Monthly(mode)
         }
         Frequency.Yearly -> {
-            if (rule.byMonth.size != 1 || rule.byMonth.single() != start.monthNumber) return UiRecurrence.Unsupported(rule)
+            if (rule.byMonth.size != 1 || rule.byMonth.single() != start.month.number) return UiRecurrence.Unsupported(rule)
             val mode = when {
                 rule.byMonthDay == listOf(start.day) && rule.byDay.isEmpty() -> YearlyMode.FixedDate(start.month, start.day)
                 rule.byMonthDay.isEmpty() && rule.byDay.size == 1 && rule.byDay.single().dayOfWeek == start.dayOfWeek ->

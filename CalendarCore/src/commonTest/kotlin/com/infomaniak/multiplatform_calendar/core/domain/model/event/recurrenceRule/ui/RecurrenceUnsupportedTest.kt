@@ -69,6 +69,6 @@ class RecurrenceUnsupportedTest {
     @Test
     fun dailyWithoutEndIsDetectedAsPresetEvenWithOtherEventFields() {
         val result = RecurrenceRule(Frequency.Daily).toUiRecurrence(timing)
-        assertEquals(UiRecurrence.Preset(RecurrenceType.Daily), result)
+        assertEquals(UiRecurrence.Preset(RecurrencePreset.Daily), result)
     }
 }

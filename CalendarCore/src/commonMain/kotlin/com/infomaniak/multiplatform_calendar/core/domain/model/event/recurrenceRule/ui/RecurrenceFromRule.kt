@@ -16,7 +16,7 @@ import kotlin.time.ExperimentalTime
 /** Unsupported must retain its original RRULE when an unrelated field is edited. */
 public sealed interface UiRecurrence {
     public data object None : UiRecurrence
-    public data class Preset(val type: RecurrenceType) : UiRecurrence
+    public data class Preset(val type: RecurrencePreset) : UiRecurrence
     public data class Custom(val value: SimpleRecurrence) : UiRecurrence
     public data class Unsupported(val original: RecurrenceRule) : UiRecurrence
 }
@@ -98,10 +98,10 @@ public fun RecurrenceRule?.toUiRecurrence(timing: EventTiming): UiRecurrence {
     }
     if (end == RecurrenceEnd.Never && rule.interval == 1) {
         val preset = when (pattern) {
-            RecurrencePattern.Daily -> RecurrenceType.Daily
-            is RecurrencePattern.Weekly -> RecurrenceType.Weekly.takeIf { pattern.days == setOf(start.dayOfWeek) }
-            is RecurrencePattern.Monthly -> RecurrenceType.Monthly.takeIf { pattern.mode == MonthlyMode.DayOfMonth(start.day) }
-            is RecurrencePattern.Yearly -> RecurrenceType.Yearly.takeIf { pattern.mode == YearlyMode.FixedDate(start.month, start.day) }
+            RecurrencePattern.Daily -> RecurrencePreset.Daily
+            is RecurrencePattern.Weekly -> RecurrencePreset.Weekly.takeIf { pattern.days == setOf(start.dayOfWeek) }
+            is RecurrencePattern.Monthly -> RecurrencePreset.Monthly.takeIf { pattern.mode == MonthlyMode.DayOfMonth(start.day) }
+            is RecurrencePattern.Yearly -> RecurrencePreset.Yearly.takeIf { pattern.mode == YearlyMode.FixedDate(start.month, start.day) }
         }
         if (preset != null) return UiRecurrence.Preset(preset)
     }

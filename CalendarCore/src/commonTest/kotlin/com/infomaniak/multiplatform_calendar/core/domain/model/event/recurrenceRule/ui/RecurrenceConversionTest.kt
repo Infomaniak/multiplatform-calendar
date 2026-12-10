@@ -48,32 +48,32 @@ class RecurrenceConversionTest {
 
     @Test
     fun noRecurrenceIsNullInBothDirections() {
-        assertNull(RecurrenceType.None.toRecurrenceRule(allDay()))
+        assertNull(RecurrencePreset.None.toRecurrenceRule(allDay()))
         assertEquals(UiRecurrence.None, (null as RecurrenceRule?).toUiRecurrence(allDay()))
     }
 
     @Test
     fun simplePresetsUseTheEventDtstart() {
         val timing = allDay()
-        assertEquals(RecurrenceRule(Frequency.Daily), RecurrenceType.Daily.toRecurrenceRule(timing))
+        assertEquals(RecurrenceRule(Frequency.Daily), RecurrencePreset.Daily.toRecurrenceRule(timing))
         assertEquals(
             RecurrenceRule(Frequency.Weekly, byDay = listOf(WeekDayNum(dayOfWeek = DayOfWeek.MONDAY))),
-            RecurrenceType.Weekly.toRecurrenceRule(timing),
+            RecurrencePreset.Weekly.toRecurrenceRule(timing),
         )
         assertEquals(
             RecurrenceRule(Frequency.Monthly, byMonthDay = listOf(21)),
-            RecurrenceType.Monthly.toRecurrenceRule(timing),
+            RecurrencePreset.Monthly.toRecurrenceRule(timing),
         )
         assertEquals(
             RecurrenceRule(Frequency.Yearly, byMonth = listOf(12), byMonthDay = listOf(21)),
-            RecurrenceType.Yearly.toRecurrenceRule(timing),
+            RecurrencePreset.Yearly.toRecurrenceRule(timing),
         )
-        assertFailsWith<IllegalStateException> { RecurrenceType.Custom.toRecurrenceRule(timing) }
+        assertFailsWith<IllegalStateException> { RecurrencePreset.Custom.toRecurrenceRule(timing) }
     }
 
     @Test
     fun simplePresetsRoundTripAsPresets() {
-        for (type in listOf(RecurrenceType.Daily, RecurrenceType.Weekly, RecurrenceType.Monthly, RecurrenceType.Yearly)) {
+        for (type in listOf(RecurrencePreset.Daily, RecurrencePreset.Weekly, RecurrencePreset.Monthly, RecurrencePreset.Yearly)) {
             assertEquals(UiRecurrence.Preset(type), type.toRecurrenceRule(allDay()).toUiRecurrence(allDay()))
         }
     }

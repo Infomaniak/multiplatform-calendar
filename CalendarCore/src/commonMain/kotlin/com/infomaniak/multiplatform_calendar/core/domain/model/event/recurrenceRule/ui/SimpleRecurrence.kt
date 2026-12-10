@@ -11,7 +11,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.Month
 
 /** Entries of the mobile recurrence picker; Custom requires a [SimpleRecurrence]. */
-public enum class RecurrenceType { None, Daily, Weekly, Monthly, Yearly, Custom }
+public enum class RecurrencePreset { None, Daily, Weekly, Monthly, Yearly, Custom }
 
 /** Settings exposed by the mobile custom recurrence form. */
 public data class SimpleRecurrence(

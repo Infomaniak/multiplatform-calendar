@@ -1,7 +1,19 @@
 /*
  * Infomaniak Calendar - Multiplatform
  * Copyright (C) 2026 Infomaniak Network SA
- * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 package com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrenceRule.ui
 
@@ -22,9 +34,16 @@ public fun RecurrencePreset.toRecurrenceRule(timing: EventTiming): RecurrenceRul
     val start = timing.recurrenceStartDate
     return when (this) {
         RecurrencePreset.Daily -> RecurrenceRule(freq = Frequency.Daily)
-        RecurrencePreset.Weekly -> RecurrenceRule(freq = Frequency.Weekly, byDay = listOf(WeekDayNum(dayOfWeek = start.dayOfWeek)))
+        RecurrencePreset.Weekly -> RecurrenceRule(
+            freq = Frequency.Weekly,
+            byDay = listOf(WeekDayNum(dayOfWeek = start.dayOfWeek)),
+        )
         RecurrencePreset.Monthly -> RecurrenceRule(freq = Frequency.Monthly, byMonthDay = listOf(start.day))
-        RecurrencePreset.Yearly -> RecurrenceRule(freq = Frequency.Yearly, byMonth = listOf(start.monthNumber), byMonthDay = listOf(start.day))
+        RecurrencePreset.Yearly -> RecurrenceRule(
+            freq = Frequency.Yearly,
+            byMonth = listOf(start.monthNumber),
+            byMonthDay = listOf(start.day),
+        )
     }
 }
 
@@ -46,16 +65,39 @@ public fun SimpleRecurrence.toRecurrenceRule(timing: EventTiming): RecurrenceRul
                 require(m.day in 1..31) { "invalid day of month" }
                 RecurrenceRule(freq = Frequency.Monthly, interval = interval, byMonthDay = listOf(m.day))
             }
-            is MonthlyMode.FirstWeekday -> RecurrenceRule(freq = Frequency.Monthly, interval = interval, byDay = listOf(WeekDayNum(1, m.day)))
-            is MonthlyMode.LastWeekday -> RecurrenceRule(freq = Frequency.Monthly, interval = interval, byDay = listOf(WeekDayNum(-1, m.day)))
+            is MonthlyMode.FirstWeekday -> RecurrenceRule(
+                freq = Frequency.Monthly,
+                interval = interval,
+                byDay = listOf(WeekDayNum(1, m.day)),
+            )
+            is MonthlyMode.LastWeekday -> RecurrenceRule(
+                freq = Frequency.Monthly,
+                interval = interval,
+                byDay = listOf(WeekDayNum(-1, m.day)),
+            )
         }
         is RecurrencePattern.Yearly -> when (val y = p.mode) {
             is YearlyMode.FixedDate -> {
                 require(validMonthDay(y.month.ordinal + 1, y.day)) { "invalid annual date" }
-                RecurrenceRule(freq = Frequency.Yearly, interval = interval, byMonth = listOf(y.month.ordinal + 1), byMonthDay = listOf(y.day))
+                RecurrenceRule(
+                    freq = Frequency.Yearly,
+                    interval = interval,
+                    byMonth = listOf(y.month.ordinal + 1),
+                    byMonthDay = listOf(y.day),
+                )
             }
-            is YearlyMode.FirstWeekday -> RecurrenceRule(freq = Frequency.Yearly, interval = interval, byMonth = listOf(y.month.ordinal + 1), byDay = listOf(WeekDayNum(1, y.day)))
-            is YearlyMode.LastWeekday -> RecurrenceRule(freq = Frequency.Yearly, interval = interval, byMonth = listOf(y.month.ordinal + 1), byDay = listOf(WeekDayNum(-1, y.day)))
+            is YearlyMode.FirstWeekday -> RecurrenceRule(
+                freq = Frequency.Yearly,
+                interval = interval,
+                byMonth = listOf(y.month.ordinal + 1),
+                byDay = listOf(WeekDayNum(1, y.day)),
+            )
+            is YearlyMode.LastWeekday -> RecurrenceRule(
+                freq = Frequency.Yearly,
+                interval = interval,
+                byMonth = listOf(y.month.ordinal + 1),
+                byDay = listOf(WeekDayNum(-1, y.day)),
+            )
         }
     }
     return when (val bound = end) {

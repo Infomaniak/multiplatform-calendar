@@ -51,6 +51,17 @@ internal interface AccountDao {
     )
     suspend fun getAccountIdByEventId(eventId: EventId): AccountId?
 
+    @Query("UPDATE accounts SET isVisible = :isVisible WHERE id = :accountId")
+    suspend fun updateVisibility(accountId: AccountId, isVisible: Boolean)
+
+    @Query("SELECT isVisible FROM accounts WHERE id = :accountId")
+    fun observeVisibility(accountId: AccountId): Flow<Boolean?>
+
+    @Query("SELECT * FROM accounts")
+    fun observeAll(): Flow<List<AccountEntity>>
+
+    @Query("SELECT id FROM accounts WHERE isVisible = 0")
+    fun observeHiddenAccountIds(): Flow<List<AccountId>>
 
     @Query("DELETE FROM accounts WHERE id = :accountId")
     suspend fun delete(accountId: AccountId)

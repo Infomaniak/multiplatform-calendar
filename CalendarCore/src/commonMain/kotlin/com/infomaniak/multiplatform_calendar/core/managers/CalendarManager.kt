@@ -63,6 +63,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -92,14 +93,14 @@ public class CalendarManager internal constructor(
     private val syncCoordinator: SyncCoordinator,
 ) {
 
-    private val nonEmptyAccountIdsFlow by lazy {
-        accountRepository.currentAccountIdsFlow.filter { it.isNotEmpty() }
+    private val visibleAccountIdsFlow by lazy {
+        accountRepository.withoutHiddenAccounts(accountRepository.currentAccountIdsFlow.filter { it.isNotEmpty() })
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     public fun observeCalendars(): Flow<List<CalendarSection>> {
         return sdkCaller.flow(operation = "observe calendars") {
-            nonEmptyAccountIdsFlow.flatMapLatest { accountIds ->
+            visibleAccountIdsFlow.flatMapLatest { accountIds ->
                 combine(
                     calendarRepository.observeCalendars(accountIds),
                     observeOrganisationsByAccount(accountIds),
@@ -135,7 +136,7 @@ public class CalendarManager internal constructor(
         multiDayGrouping: MultiDayGrouping = MultiDayGrouping.None,
     ): Flow<Map<LocalDate, List<EventDaySlice>>> {
         return sdkCaller.flow(operation = "observe day slices from $start to $end for zone $timeZone with $multiDayGrouping") {
-            accountRepository.currentAccountIdsFlow.filter { it.isNotEmpty() }.flatMapLatest { accountIds ->
+            visibleAccountIdsFlow.flatMapLatest { accountIds ->
                 eventRepository.observeVisibleDaySlices(accountIds, start, end, timeZone, multiDayGrouping)
             }
         }
@@ -168,7 +169,7 @@ public class CalendarManager internal constructor(
         timeZone: TimeZone = TimeZone.currentSystemDefault(),
     ): Flow<List<UpcomingAlarm>> {
         return sdkCaller.flow(operation = "observe $limit upcoming alarms from $from over $horizon") {
-            nonEmptyAccountIdsFlow.flatMapLatest { accountIds ->
+            visibleAccountIdsFlow.flatMapLatest { accountIds ->
                 eventRepository.observeUpcomingAlarms(accountIds, from, horizon, limit, actions, timeZone)
             }
         }
@@ -196,7 +197,7 @@ public class CalendarManager internal constructor(
 
         return sdkCaller.flow(operation = "observe monthly dot colors for $startMonth to $endMonth in $timeZone") {
             require(start < end) { "Start month $startMonth must not be after end month $endMonth" }
-            nonEmptyAccountIdsFlow.flatMapLatest { accountIds ->
+            visibleAccountIdsFlow.flatMapLatest { accountIds ->
                 eventRepository.observeVisibleDotColorsByDay(accountIds, start, end, timeZone)
             }
         }
@@ -217,7 +218,7 @@ public class CalendarManager internal constructor(
     ): Flow<Map<YearMonth, MonthEvents>> {
         return sdkCaller.flow(operation = "observe month events for $startMonth to $endMonth from $weekStart in $timeZone") {
             require(startMonth <= endMonth) { "Start month $startMonth must not be after end month $endMonth" }
-            nonEmptyAccountIdsFlow.flatMapLatest { accountIds ->
+            visibleAccountIdsFlow.flatMapLatest { accountIds ->
                 eventRepository.observeVisibleMonthEvents(accountIds, startMonth, endMonth, weekStart, timeZone)
             }
         }
@@ -247,7 +248,8 @@ public class CalendarManager internal constructor(
         sdkCaller(operation = "get day slices from $start to $end for zone $timeZone with $multiDayGrouping") {
             val accountIds = accountRepository.currentAccountIdsFlow.replayCache.lastOrNull().orEmpty()
             check(accountIds.isNotEmpty()) { "No account initialized" }
-            eventRepository.observeVisibleDaySlices(accountIds, start, end, timeZone, multiDayGrouping).first()
+            val visibleAccountIds = accountRepository.withoutHiddenAccounts(accountIds)
+            eventRepository.observeVisibleDaySlices(visibleAccountIds, start, end, timeZone, multiDayGrouping).first()
         }
     }
 
@@ -439,28 +441,38 @@ public class CalendarManager internal constructor(
      * Performs one complete sync using the latest account snapshot.
      */
     private suspend fun runSyncEventsPass(): SyncResult = withContext(Dispatchers.Default) {
-        launch { syncOrganisations() }
-        launch { syncBookableResources() }
+        val visibleAccountIds = accountRepository.currentVisibleAccountIds()
+        if (visibleAccountIds.isNotEmpty()) {
+            launch { syncOrganisations(visibleAccountIds) }
+            launch { syncBookableResources(visibleAccountIds) }
+        }
         accountRepository.syncCurrentAccounts { accountId, credentials ->
             calendarRepository.syncEvents(accountId = accountId, credentials = credentials)
         }
     }
 
-    private fun observeOrganisationsByAccount(accountIds: Set<AccountId>): Flow<Map<AccountId, List<Organisation>>> = combine(
-        accountIds.map { accountId ->
-            calendarOrganisationsManager.organisationsManager.observeOrganisations(accountId).map { accountId to it }
-        },
-    ) { organisationsOfAccounts -> organisationsOfAccounts.toMap() }
-
-    /** Failures are only reported, so they never fail the calendars sync. */
-    private suspend fun syncOrganisations() {
-        runCatching { sdkCaller(operation = "sync organisations") { calendarOrganisationsManager.organisationsManager.sync() } }.cancellable()
+    private fun observeOrganisationsByAccount(accountIds: Set<AccountId>): Flow<Map<AccountId, List<Organisation>>> {
+        if (accountIds.isEmpty()) return flowOf(emptyMap())
+        return combine(
+            accountIds.map { accountId ->
+                calendarOrganisationsManager.organisationsManager.observeOrganisations(accountId).map { accountId to it }
+            },
+        ) { organisationsOfAccounts -> organisationsOfAccounts.toMap() }
     }
 
     /** Failures are only reported, so they never fail the calendars sync. */
-    private suspend fun syncBookableResources() {
+    private suspend fun syncOrganisations(accountIds: Set<AccountId>) {
         runCatching {
-            sdkCaller(operation = "sync bookable resources") { calendarBookableResourcesManager.bookableResourcesManager.sync() }
+            sdkCaller(operation = "sync organisations") { calendarOrganisationsManager.organisationsManager.sync(accountIds) }
+        }.cancellable()
+    }
+
+    /** Failures are only reported, so they never fail the calendars sync. */
+    private suspend fun syncBookableResources(accountIds: Set<AccountId>) {
+        runCatching {
+            sdkCaller(operation = "sync bookable resources") {
+                calendarBookableResourcesManager.bookableResourcesManager.sync(accountIds)
+            }
         }.cancellable()
     }
 

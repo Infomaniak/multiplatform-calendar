@@ -25,10 +25,12 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 internal enum class SyncResult { Completed, NeedsResync, }
@@ -41,8 +43,8 @@ private data class ActiveAccountSync(
 /**
  * Synchronizes accounts from a snapshot without restarting when the account list changes.
  *
- * Detects newly added accounts to request a follow-up pass, while tracking removed accounts
- * to skip pending synchronizations or cancel the currently running one.
+ * Detects newly added accounts to request a follow-up pass, while tracking removed or hidden accounts
+ * to skip pending synchronizations or cancel the currently running one. Showing an account again requests nothing.
  *
  * @param syncAction The synchronization operation to execute for each account.
  * @return [SyncResult.NeedsResync] if new accounts were detected during the pass,
@@ -51,9 +53,10 @@ private data class ActiveAccountSync(
 internal suspend fun AccountRepository.syncCurrentAccounts(
     syncAction: suspend (AccountId, DavAccount) -> Unit,
 ): SyncResult = coroutineScope {
-    val initialAccountIds = currentAccountIdsSnapshot()
+    val connectedAccountIds = currentAccountIdsSnapshot()
+    val initialAccountIds = withoutHiddenAccounts(connectedAccountIds)
     if (initialAccountIds.isEmpty()) {
-        return@coroutineScope if (currentAccountIdsSnapshot().isNotEmpty()) {
+        return@coroutineScope if (currentAccountIdsSnapshot().any { it !in connectedAccountIds }) {
             SyncResult.NeedsResync
         } else {
             SyncResult.Completed
@@ -64,6 +67,7 @@ internal suspend fun AccountRepository.syncCurrentAccounts(
 
     val observer = launchAccountIdsObserver(
         scope = this,
+        connectedAccountIds = connectedAccountIds,
         initialAccountIds = initialAccountIds,
         syncState = syncState,
     )
@@ -81,7 +85,7 @@ internal suspend fun AccountRepository.syncCurrentAccounts(
         observer.cancelAndJoin()
     }
 
-    val hasLateAccountAdditions = currentAccountIdsSnapshot().any { it !in initialAccountIds }
+    val hasLateAccountAdditions = currentAccountIdsSnapshot().any { it !in connectedAccountIds }
     if (syncState.needsResync() || hasLateAccountAdditions) SyncResult.NeedsResync else SyncResult.Completed
 }
 
@@ -108,29 +112,36 @@ private suspend fun AccountRepository.syncAccountInCurrentPass(
 }
 
 /**
- * Synchronizes all accounts with the provided [syncAction] function.
- * If the list of accounts changes during the synchronization, the process will restart with the new list of accounts.
+ * Synchronizes all visible accounts with the provided [syncAction] function.
+ * If an account is added, removed or hidden during the synchronization, the process restarts with the new list of
+ * accounts. An account shown again is left out until the next synchronization.
  *
  * @param syncAction The action to perform for each account. It takes an [AccountId] and a [DavAccount] as parameters.
  */
+@OptIn(ExperimentalAtomicApi::class)
 internal suspend fun AccountRepository.syncAccountsWithRestartingCollection(
     syncAction: suspend (AccountId, DavAccount) -> Unit,
 ) {
     val initialAccountIds = currentAccountIdsSnapshot()
-    if (initialAccountIds.isEmpty()) return
+    val plannedAccountIds = AtomicReference(withoutHiddenAccounts(initialAccountIds))
+    if (plannedAccountIds.load().isEmpty()) return
 
+    var knownAccountIds = initialAccountIds
     var currentAccountId: AccountId? = null
-    var plannedAccountIds: Set<AccountId> = initialAccountIds
-    currentAccountIdsFlow.collectRestartingUntilComplete(
-        initialValue = initialAccountIds,
-        shouldRestart = { newAccountIds ->
-            shouldRestartCurrentSync(currentAccountId, plannedAccountIds, newAccountIds).also { restart ->
-                if (restart) plannedAccountIds = newAccountIds
-            }
+    combine(currentAccountIdsFlow, observeHiddenAccountIds(), ::Pair).collectRestartingUntilComplete(
+        initialValue = initialAccountIds to emptySet(),
+        shouldRestart = { (accountIds, hiddenAccountIds) ->
+            val connectedAccountIds = accountIds - knownAccountIds
+            knownAccountIds = accountIds
+            val previousPlan = plannedAccountIds.load()
+            val newPlan = (previousPlan + connectedAccountIds).intersect(accountIds) - hiddenAccountIds
+            plannedAccountIds.store(newPlan)
+            shouldRestartCurrentSync(currentAccountId, previousPlan, newPlan)
         },
-        action = { accountIds ->
+        action = {
             try {
-                accountIds.forEach { accountId ->
+                plannedAccountIds.load().forEach { accountId ->
+                    if (accountId !in plannedAccountIds.load()) return@forEach
                     currentAccountId = accountId
                     syncAccountIfConnected(accountId, syncAction)
                 }
@@ -157,14 +168,23 @@ private fun shouldRestartCurrentSync(
 
 private fun AccountRepository.launchAccountIdsObserver(
     scope: CoroutineScope,
+    connectedAccountIds: Set<AccountId>,
     initialAccountIds: Set<AccountId>,
     syncState: AccountSyncState,
 ): Job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-    var previousAccountIds = initialAccountIds
+    launch(start = CoroutineStart.UNDISPATCHED) {
+        var previousAccountIds = connectedAccountIds
+        currentAccountIdsFlow.collect { newAccountIds ->
+            syncState.updateAccounts(
+                hasNewAccounts = newAccountIds.any { it !in previousAccountIds },
+                removedAccountIds = initialAccountIds - newAccountIds,
+            )
+            previousAccountIds = newAccountIds
+        }
+    }
 
-    currentAccountIdsFlow.collect { newAccountIds ->
-        syncState.updateAccounts(initialAccountIds, previousAccountIds, newAccountIds)
-        previousAccountIds = newAccountIds
+    observeHiddenAccountIds().collect { hiddenAccountIds ->
+        syncState.updateAccounts(hasNewAccounts = false, removedAccountIds = initialAccountIds intersect hiddenAccountIds)
     }
 }
 
@@ -172,7 +192,7 @@ private suspend fun AccountRepository.syncAccountIfConnected(
     accountId: AccountId,
     syncAction: suspend (AccountId, DavAccount) -> Unit,
 ) {
-    if (accountId !in currentAccountIdsSnapshot()) return
+    if (accountId !in currentAccountIdsSnapshot() || !isVisible(accountId)) return
     val credentials = getCredentialsOrNull(accountId) ?: return
     syncAction(accountId, credentials)
 }
@@ -194,16 +214,10 @@ private class AccountSyncState {
 
     fun needsResync(): Boolean = needsResync.load()
 
-    suspend fun updateAccounts(
-        initialAccountIds: Set<AccountId>,
-        previousAccountIds: Set<AccountId>,
-        newAccountIds: Set<AccountId>,
-    ) {
-        if (!needsResync.load() && newAccountIds.any { it !in previousAccountIds }) {
-            needsResync.store(true)
-        }
+    suspend fun updateAccounts(hasNewAccounts: Boolean, removedAccountIds: Set<AccountId>) {
+        if (hasNewAccounts) needsResync.store(true)
         mutex.withLock {
-            removedAccounts += initialAccountIds - newAccountIds
+            removedAccounts += removedAccountIds
             currentAccountSync?.let { active ->
                 if (active.accountId in removedAccounts) active.job.cancel()
             }

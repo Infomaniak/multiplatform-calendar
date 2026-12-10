@@ -33,6 +33,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -63,11 +64,11 @@ public class AccountManager internal constructor(
     ): Unit = withContext(Dispatchers.Default) {
         sdkCaller(operation = "initAccount $accountId") {
             accountLifecycleMutex.withLock {
-                accountRepository.storeCredentials(accountId, credentials.toRemote(appEnvironment))
                 contactsManager.initAccount(accountId, accessToken)
                 meetManager.initAccount(accountId, accessToken)
                 calendarBookableResourcesManager.bookableResourcesManager.initAccount(accountId, accessToken)
                 calendarOrganisationsManager.organisationsManager.initAccount(accountId, accessToken)
+                accountRepository.storeCredentials(accountId, credentials.toRemote(appEnvironment))
             }
         }
     }
@@ -83,6 +84,24 @@ public class AccountManager internal constructor(
                 calendarOrganisationsManager.organisationsManager.removeAccount(accountId)
             }
         }
+    }
+
+    /** A hidden account is left out of every calendar, event and notification list, and is no longer synced. */
+    @Throws(CalendarSdkException::class, CancellationException::class)
+    public suspend fun updateAccountVisibility(accountId: AccountId, visible: Boolean): Unit = withContext(Dispatchers.Default) {
+        sdkCaller(operation = "update account $accountId visibility to $visible") {
+            accountRepository.updateVisibility(accountId, visible)
+        }
+    }
+
+    public fun observeAccountVisibility(accountId: AccountId): Flow<Boolean> {
+        return sdkCaller.flow(operation = "observe account $accountId visibility") {
+            accountRepository.observeVisibility(accountId)
+        }
+    }
+
+    public fun observeAccountsVisibility(): Flow<Map<AccountId, Boolean>> {
+        return sdkCaller.flow(operation = "observe accounts visibility") { accountRepository.observeVisibilities() }
     }
 
     @Throws(CalendarSdkException::class, CancellationException::class)

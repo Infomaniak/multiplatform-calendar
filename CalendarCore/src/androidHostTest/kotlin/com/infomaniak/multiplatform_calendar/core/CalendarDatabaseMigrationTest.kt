@@ -90,4 +90,29 @@ class CalendarDatabaseMigrationTest : RobolectricTestsBase() {
             context.deleteDatabase(databaseName)
         }
     }
+
+    @Test
+    fun keepsTheAccountsVisibleFromVersion4() = runTest {
+        val databaseName = "accounts-from-4.db"
+        context.deleteDatabase(databaseName)
+
+        try {
+            val helper = MigrationTestHelper(
+                instrumentation = instrumentation,
+                file = context.getDatabasePath(databaseName),
+                driver = AndroidSQLiteDriver(),
+                databaseClass = CalendarDatabase::class,
+            )
+
+            helper.createDatabase(4).use { it.execSQL("INSERT INTO accounts (id, emails) VALUES (42, '[]')") }
+            helper.runMigrationsAndValidate(5).use { connection ->
+                connection.prepare("SELECT isVisible FROM accounts WHERE id = 42").use { statement ->
+                    assertTrue(statement.step())
+                    assertTrue(statement.getBoolean(0))
+                }
+            }
+        } finally {
+            context.deleteDatabase(databaseName)
+        }
+    }
 }

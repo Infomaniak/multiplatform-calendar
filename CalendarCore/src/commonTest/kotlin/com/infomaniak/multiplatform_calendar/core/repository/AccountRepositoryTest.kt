@@ -45,6 +45,7 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -56,6 +57,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -155,6 +157,47 @@ class AccountRepositoryTest : RobolectricTestsBase() {
         repository.storeCredentials(accountId, credentials)
 
         assertEquals(setOf(accountId), repository.currentAccountIdsFlow.first())
+    }
+
+    @Test
+    fun observeVisibility_isVisibleByDefault_andFollowsUpdates() = runTest {
+        val repository = createRepositoryWithLocalAuthCalls()
+        val accountId = AccountId(15)
+        val credentials = DavAccount(baseUrl = "https://dav.example", username = "john", password = "secret")
+
+        repository.storeCredentials(accountId, credentials)
+        assertTrue(repository.observeVisibility(accountId).first())
+
+        repository.updateVisibility(accountId, isVisible = false)
+        assertFalse(repository.observeVisibility(accountId).first())
+
+        repository.updateVisibility(accountId, isVisible = true)
+        assertTrue(repository.observeVisibility(accountId).first())
+    }
+
+    @Test
+    fun observeVisibilities_followsEveryAccount() = runTest {
+        val repository = createRepositoryWithLocalAuthCalls()
+        val credentials = DavAccount(baseUrl = "https://dav.example", username = "john", password = "secret")
+        repository.storeCredentials(AccountId(17), credentials)
+        repository.storeCredentials(AccountId(18), credentials)
+
+        repository.updateVisibility(AccountId(18), isVisible = false)
+
+        assertEquals(mapOf(AccountId(17) to true, AccountId(18) to false), repository.observeVisibilities().first())
+    }
+
+    @Test
+    fun storeCredentials_existingHiddenAccount_staysHidden() = runTest {
+        val repository = createRepositoryWithLocalAuthCalls()
+        val accountId = AccountId(16)
+        val credentials = DavAccount(baseUrl = "https://dav.example", username = "john", password = "old")
+
+        repository.storeCredentials(accountId, credentials)
+        repository.updateVisibility(accountId, isVisible = false)
+        repository.storeCredentials(accountId, credentials.copy(password = "new"))
+
+        assertFalse(repository.observeVisibility(accountId).first())
     }
 
     @Test
@@ -475,6 +518,112 @@ class AccountRepositoryTest : RobolectricTestsBase() {
         assertEquals(2, callsByAccount[accountA])
         assertEquals(1, callsByAccount[accountB])
         assertTrue(accountB in repository.currentAccountIdsFlow.first())
+    }
+
+    @Test
+    fun syncCurrentAccounts_cancelsCurrentSyncWhenAccountIsHidden() = runTest {
+        val repository = createRepositoryWithLocalAuthCalls()
+        val accountA = AccountId(441)
+        val accountB = AccountId(442)
+        repository.storeCredentials(accountA, DavAccount(baseUrl = "https://dav-a.example", username = "a", password = "p"))
+        repository.storeCredentials(accountB, DavAccount(baseUrl = "https://dav-b.example", username = "b", password = "p"))
+        val syncedAccounts = mutableListOf<AccountId>()
+        var accountACancelled = false
+
+        val result = repository.syncCurrentAccounts { accountId, _ ->
+            syncedAccounts += accountId
+            if (accountId == accountA) {
+                try {
+                    repository.updateVisibility(accountA, isVisible = false)
+                    awaitCancellation()
+                } catch (cancellation: CancellationException) {
+                    accountACancelled = true
+                    throw cancellation
+                }
+            }
+        }
+
+        assertEquals(SyncResult.Completed, result)
+        assertTrue(accountACancelled)
+        assertEquals(listOf(accountA, accountB), syncedAccounts)
+    }
+
+    @Test
+    fun syncCurrentAccounts_skipsAccountsHiddenBeforeTheirTurn() = runTest {
+        val repository = createRepositoryWithLocalAuthCalls()
+        val accountA = AccountId(451)
+        val accountB = AccountId(452)
+        repository.storeCredentials(accountA, DavAccount(baseUrl = "https://dav-a.example", username = "a", password = "p"))
+        repository.storeCredentials(accountB, DavAccount(baseUrl = "https://dav-b.example", username = "b", password = "p"))
+        val syncedAccounts = mutableListOf<AccountId>()
+
+        val result = repository.syncCurrentAccounts { accountId, _ ->
+            syncedAccounts += accountId
+            if (accountId == accountA) repository.updateVisibility(accountB, isVisible = false)
+        }
+
+        assertEquals(SyncResult.Completed, result)
+        assertEquals(listOf(accountA), syncedAccounts)
+    }
+
+    @Test
+    fun syncCurrentAccounts_accountShownDuringPass_isLeftOutWithoutResync() = runTest {
+        val repository = createRepositoryWithLocalAuthCalls()
+        val accountA = AccountId(461)
+        val accountB = AccountId(462)
+        repository.storeCredentials(accountA, DavAccount(baseUrl = "https://dav-a.example", username = "a", password = "p"))
+        repository.storeCredentials(accountB, DavAccount(baseUrl = "https://dav-b.example", username = "b", password = "p"))
+        repository.updateVisibility(accountB, isVisible = false)
+        val syncedAccounts = mutableListOf<AccountId>()
+
+        val result = repository.syncCurrentAccounts { accountId, _ ->
+            syncedAccounts += accountId
+            if (accountId == accountA) repository.updateVisibility(accountB, isVisible = true)
+        }
+
+        assertEquals(SyncResult.Completed, result)
+        assertEquals(listOf(accountA), syncedAccounts)
+    }
+
+    @Test
+    fun syncAccountsWithRestartingCollection_restartsWithoutAccountHiddenDuringItsSync() = runTest {
+        val repository = createRepositoryWithLocalAuthCalls()
+        val accountA = AccountId(471)
+        val accountB = AccountId(472)
+        repository.storeCredentials(accountA, DavAccount(baseUrl = "https://dav-a.example", username = "a", password = "p"))
+        repository.storeCredentials(accountB, DavAccount(baseUrl = "https://dav-b.example", username = "b", password = "p"))
+        val syncedAccounts = mutableListOf<AccountId>()
+
+        repository.syncAccountsWithRestartingCollection { accountId, _ ->
+            syncedAccounts += accountId
+            if (accountId == accountA) {
+                repository.updateVisibility(accountA, isVisible = false)
+                awaitCancellation()
+            }
+        }
+
+        assertEquals(listOf(accountA, accountB), syncedAccounts)
+    }
+
+    @Test
+    fun syncAccountsWithRestartingCollection_leavesOutAccountShownDuringSync() = runTest {
+        val repository = createRepositoryWithLocalAuthCalls()
+        val accountA = AccountId(481)
+        val accountB = AccountId(482)
+        repository.storeCredentials(accountA, DavAccount(baseUrl = "https://dav-a.example", username = "a", password = "p"))
+        repository.storeCredentials(accountB, DavAccount(baseUrl = "https://dav-b.example", username = "b", password = "p"))
+        repository.updateVisibility(accountB, isVisible = false)
+        val syncedAccounts = mutableListOf<AccountId>()
+
+        repository.syncAccountsWithRestartingCollection { accountId, _ ->
+            syncedAccounts += accountId
+            if (accountId == accountA) {
+                repository.updateVisibility(accountB, isVisible = true)
+                repository.observeVisibility(accountB).first { it }
+            }
+        }
+
+        assertEquals(listOf(accountA), syncedAccounts)
     }
 
     private fun createRepositoryWithLocalAuthCalls(

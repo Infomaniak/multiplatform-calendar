@@ -32,6 +32,7 @@ import com.infomaniak.multiplatform_core.contacts.domain.model.exceptions.Contac
 import com.infomaniak.multiplatform_core.contacts.domain.model.exceptions.ContactsException
 import com.infomaniak.multiplatform_core.contacts.utils.ContactsCaller
 import com.infomaniak.multiplatform_core.crashreport.CrashReport
+import com.infomaniak.multiplatform_core.network.NetworkSettings
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,12 +72,13 @@ public class ContactsManager internal constructor(
         database: ContactsDatabase,
         deviceContactsProvider: DeviceContactsProvider,
         appEnvironment: AppEnvironment,
+        userAgent: String,
         crashReport: CrashReport,
     ) : this(
         database = database,
         deviceContactsProvider = deviceContactsProvider,
         crashReport = crashReport,
-        httpClient = createContactsHttpClient(appEnvironment),
+        httpClient = createContactsHttpClient(appEnvironment, NetworkSettings(userAgent)),
         appEnvironment = appEnvironment,
     )
 

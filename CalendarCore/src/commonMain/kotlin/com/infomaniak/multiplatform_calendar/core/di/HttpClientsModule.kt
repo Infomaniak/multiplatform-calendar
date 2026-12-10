@@ -21,6 +21,7 @@ import com.infomaniak.multiplatform_calendar.bookable_resources.data.remote.crea
 import com.infomaniak.multiplatform_core.appenvironment.AppEnvironment
 import com.infomaniak.multiplatform_core.appenvironment.InfomaniakService
 import com.infomaniak.multiplatform_core.contacts.data.remote.createContactsHttpClient
+import com.infomaniak.multiplatform_core.network.NetworkSettings
 import com.infomaniak.multiplatform_core.network.createHttpClient
 import com.infomaniak.multiplatform_core.organisations.data.remote.createOrganisationsHttpClient
 import dev.zacsweers.metro.AppScope
@@ -46,24 +47,24 @@ public interface HttpClientsModule {
     @HttpClientFor(Api.Infomaniak)
     @SingleIn(AppScope::class)
     @Provides
-    private fun provideInfomaniakHttpClient(appEnvironment: AppEnvironment): HttpClient =
-        createHttpClient(host = appEnvironment.hostOf(InfomaniakService.Api), basePath = "2/")
+    private fun provideInfomaniakHttpClient(appEnvironment: AppEnvironment, networkSettings: NetworkSettings): HttpClient =
+        createHttpClient(host = appEnvironment.hostOf(InfomaniakService.Api), basePath = "2/", networkSettings = networkSettings)
 
     @HttpClientFor(Api.Contacts)
     @SingleIn(AppScope::class)
     @Provides
-    private fun provideContactsHttpClient(appEnvironment: AppEnvironment): HttpClient =
-        createContactsHttpClient(appEnvironment)
+    private fun provideContactsHttpClient(appEnvironment: AppEnvironment, networkSettings: NetworkSettings): HttpClient =
+        createContactsHttpClient(appEnvironment, networkSettings)
 
     @HttpClientFor(Api.BookableResources)
     @SingleIn(AppScope::class)
     @Provides
-    private fun provideBookableResourcesHttpClient(appEnvironment: AppEnvironment): HttpClient =
-        createBookableResourcesHttpClient(appEnvironment)
+    private fun provideBookableResourcesHttpClient(appEnvironment: AppEnvironment, networkSettings: NetworkSettings): HttpClient =
+        createBookableResourcesHttpClient(appEnvironment, networkSettings)
 
     @HttpClientFor(Api.Organisations)
     @SingleIn(AppScope::class)
     @Provides
-    private fun provideOrganisationsHttpClient(appEnvironment: AppEnvironment): HttpClient =
-        createOrganisationsHttpClient(appEnvironment)
+    private fun provideOrganisationsHttpClient(appEnvironment: AppEnvironment, networkSettings: NetworkSettings): HttpClient =
+        createOrganisationsHttpClient(appEnvironment, networkSettings)
 }

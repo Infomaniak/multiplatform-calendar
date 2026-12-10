@@ -23,6 +23,7 @@ import com.infomaniak.multiplatform_core.appenvironment.InfomaniakService
 import com.infomaniak.multiplatform_core.contacts.data.remote.model.ApiContact
 import com.infomaniak.multiplatform_core.contacts.domain.model.exceptions.ContactsErrorCause
 import com.infomaniak.multiplatform_core.contacts.domain.model.exceptions.ContactsException
+import com.infomaniak.multiplatform_core.network.NetworkSettings
 import com.infomaniak.multiplatform_core.network.createHttpClient
 import com.infomaniak.multiplatform_core.network.model.asSuccess
 import io.ktor.client.HttpClient
@@ -39,8 +40,8 @@ import kotlin.native.HiddenFromObjC
 
 @OptIn(ExperimentalObjCRefinement::class)
 @HiddenFromObjC
-public fun createContactsHttpClient(appEnvironment: AppEnvironment): HttpClient =
-    createHttpClient(host = appEnvironment.hostOf(InfomaniakService.Mail), basePath = "api/")
+public fun createContactsHttpClient(appEnvironment: AppEnvironment, networkSettings: NetworkSettings): HttpClient =
+    createHttpClient(host = appEnvironment.hostOf(InfomaniakService.Mail), basePath = "api/", networkSettings = networkSettings)
 
 internal class ContactsRemoteDataSource(private val httpClient: HttpClient) {
 

@@ -31,6 +31,7 @@ import com.infomaniak.multiplatform_core.account.domain.model.AccountId
 import com.infomaniak.multiplatform_core.account.utils.InMemoryAccountTokens
 import com.infomaniak.multiplatform_core.appenvironment.AppEnvironment
 import com.infomaniak.multiplatform_core.crashreport.CrashReport
+import com.infomaniak.multiplatform_core.network.NetworkSettings
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.TimeZone
@@ -56,10 +57,11 @@ public class BookableResourcesManager internal constructor(
     public constructor(
         database: BookableResourcesDatabase,
         appEnvironment: AppEnvironment,
+        userAgent: String,
         crashReport: CrashReport,
     ) : this(
         database = database,
-        httpClient = createBookableResourcesHttpClient(appEnvironment),
+        httpClient = createBookableResourcesHttpClient(appEnvironment, NetworkSettings(userAgent)),
         crashReport = crashReport,
     )
 

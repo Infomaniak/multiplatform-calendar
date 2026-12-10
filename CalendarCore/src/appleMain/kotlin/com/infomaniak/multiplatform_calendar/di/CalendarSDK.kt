@@ -25,6 +25,7 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.di.CaldavClientM
 import com.infomaniak.multiplatform_core.appenvironment.AppEnvironment
 import com.infomaniak.multiplatform_core.contacts.ContactsSettings
 import com.infomaniak.multiplatform_core.crashreport.CrashReport
+import com.infomaniak.multiplatform_core.network.NetworkSettings
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Provides
@@ -47,6 +48,7 @@ internal abstract class CalendarSDK internal constructor() : CalendarCoreGraph, 
             @Provides crashReport: CrashReport,
             @Provides contactsSettings: ContactsSettings,
             @Provides appEnvironment: AppEnvironment,
+            @Provides networkSettings: NetworkSettings,
         ): CalendarSDK
     }
 }
@@ -61,6 +63,7 @@ internal abstract class CalendarSDK internal constructor() : CalendarCoreGraph, 
 public data class CalendarSettings(
     val databasePath: String,
     val appEnvironment: AppEnvironment,
+    val networkSettings: NetworkClientSettings,
     val caldavSettings: CaldavClientSettings? = null,
 )
 
@@ -73,6 +76,7 @@ public data class CalendarSettings(
  *     calendar: CalendarSettings(
  *         databasePath: "/path/to/calendar.db",
  *         appEnvironment: AppEnvironment.Prod.shared,
+ *         networkSettings: NetworkClientSettings(userAgent: "Infomaniak Calendar/1.0"),
  *         caldavSettings: CaldavClientSettings(userAgent: "Infomaniak Calendar/1.0", requestTimeoutSeconds: 30),
  *     ),
  *     crashReport: crashReport,
@@ -101,6 +105,7 @@ public object CalendarSDKProvider {
             crashReport = crashReport,
             contactsSettings = contacts,
             appEnvironment = calendar.appEnvironment,
+            networkSettings = calendar.networkSettings.toNetworkSettings(),
         )
     }
 }

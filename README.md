@@ -73,7 +73,7 @@ multiplatform-calendar/
 | **Organisations**    | Infomaniak organisations the account belongs to: id and name                                  |
 | **Recurrence**       | Standalone RFC 5545 recurrence model, RRULE parser/serializer, and localized rule formatting for **Android, iOS, macOS, JS and Wasm** |
 | **AppEnvironment**   | `AppEnvironment` (`Prod`, `Preprod`, `Custom(domain, hostOverrides)`) and `InfomaniakService`: the Infomaniak servers the modules reach |
-| **Network**          | Shared Infomaniak API client: `createHttpClient` (one engine for all clients), `ApiResponse`, `ApiErrorException` |
+| **Network**          | Shared Infomaniak API client: `createHttpClient` (one engine for all clients), `NetworkSettings` (user agent of every client), `ApiResponse`, `ApiErrorException` |
 
 ### Recurrence localization
 
@@ -140,8 +140,10 @@ instead (`CalendarBookableResourcesManager`, `CalendarOrganisationsManager`), wh
 `EventTiming`) and derive the account and the raw values (RRULE, …) themselves.
 `:CrashReport` is exported too (`CrashReport`, `CrashReportLevel`, `BreadcrumbType`), under `com.infomaniak.multiplatform_core.crashreport`.
 
-`:Network` is an `implementation` dependency of Contacts, BookableResources and Organisations, an `api` one of CalendarCore, and is **not** exported. Like `:Account`, it uses the
-`com.infomaniak.multiplatform_core.*` package root and has no DI, so it can move to a shared KMP core.
+`:Network` is an `implementation` dependency of Contacts, BookableResources and Organisations, an `api` one of CalendarCore (the Android
+app provides `NetworkSettings` to its graph), and is **not** exported. Like `:Account`, it uses the
+`com.infomaniak.multiplatform_core.*` package root and has no DI, so it can move to a shared KMP core. Apple consumers pass the
+user agent through the Core-owned `NetworkClientSettings` of `CalendarSettings`; the managers' public constructors take a plain `userAgent`.
 
 `:AppEnvironment` is an `api` dependency of CalendarCore, Contacts, Meet, BookableResources and Organisations, and is exported
 (`AppEnvironment`, `InfomaniakService`). Like `:Account`, it uses the `com.infomaniak.multiplatform_core.*` package root and has no DI.
@@ -211,7 +213,7 @@ Two rough edges are worth knowing about, both coming from upstream rather than f
 - **Android**: `AppGraph` (in the Android app) is the `@DependencyGraph`. Core contributes shared graph accessors
   (`CalendarCoreGraph`) plus `AndroidDatabaseModule` and `DatabaseModule`. The `:CalendarKmpDav` module contributes `CaldavClientModule`.
   The `:Contacts` module is wired by Core (`ContactsModule` + platform `DeviceContactsProvider` bindings); its tables live in
-  `CalendarDatabase`. `AppGraph` provides the `AppEnvironment`. `AccountManager.initAccount` / `removeAccount` also init / remove
+  `CalendarDatabase`. `AppGraph` provides the `AppEnvironment` and the `NetworkSettings`. `AccountManager.initAccount` / `removeAccount` also init / remove
   the account in `ContactsManager`, whose own `initAccount` / `removeAccount` are therefore `@HostManagedContactsApi` (an opt-in
   only the embedding module makes) and hidden from Swift. `BookableResourcesManager` and `OrganisationsManager` are not graph bindings: each is created
   and owned by its CalendarCore facade (`CalendarBookableResourcesManager`, `CalendarOrganisationsManager`), so the app cannot
@@ -220,13 +222,13 @@ Two rough edges are worth knowing about, both coming from upstream rather than f
   wired by Core (`MeetModule`) and has no table nor account.
   `MeetManager.generateRoomUrl` is `@HostManagedMeetApi` and hidden from Swift: consumers go through `CalendarManager.generateMeetRoom`.
 - **HTTP clients**: Core's `HttpClientsModule` provides one `HttpClient` per API, each behind the `@HttpClientFor(Api.X)`
-  qualifier (`Api` lists the APIs, hidden from Swift). Each module keeps its client configuration in its public
+  qualifier (`Api` lists the APIs, hidden from Swift), all sending the user agent of the graph's `NetworkSettings`. Each module keeps its client configuration in its public
   `create*HttpClient` factory, hidden from Swift, which `HttpClientsModule` calls. Core builds each module's manager with its client through the module's `create*Manager`
   factory, hidden from Swift; the managers' public constructors still create their own client for standalone use.
 - **Apple**: `CalendarSDK` (in `CalendarCore/appleMain`) is the public `@DependencyGraph`. It provides the Apple Room database,
   inherits `CalendarCoreGraph` explicitly to export `accountManager` / `calendarManager` / `contactsManager` / `calendarBookableResourcesManager` / `calendarOrganisationsManager` / `settingsManager`, and inherits
   `:CalendarKmpDav`'s `CaldavClientModule` explicitly to obtain the CalDAV bridge binding. It is accessed via
-  `CalendarSDKProvider.shared.sdk(calendar:crashReport:contacts:)`, `calendar` giving the `AppEnvironment` and `contacts` the
+  `CalendarSDKProvider.shared.sdk(calendar:crashReport:contacts:)`, `calendar` giving the `AppEnvironment`, the `NetworkClientSettings` and `contacts` the
   path of the dedicated contacts database.
 
 ### Settings

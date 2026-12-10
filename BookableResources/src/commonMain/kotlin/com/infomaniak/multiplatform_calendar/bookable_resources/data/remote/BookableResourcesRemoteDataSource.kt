@@ -27,6 +27,7 @@ import com.infomaniak.multiplatform_calendar.bookable_resources.domain.model.exc
 import com.infomaniak.multiplatform_core.account.domain.model.AccessToken
 import com.infomaniak.multiplatform_core.appenvironment.AppEnvironment
 import com.infomaniak.multiplatform_core.appenvironment.InfomaniakService
+import com.infomaniak.multiplatform_core.network.NetworkSettings
 import com.infomaniak.multiplatform_core.network.createHttpClient
 import com.infomaniak.multiplatform_core.network.model.asSuccess
 import io.ktor.client.HttpClient
@@ -44,8 +45,8 @@ import kotlin.native.HiddenFromObjC
 
 @OptIn(ExperimentalObjCRefinement::class)
 @HiddenFromObjC
-public fun createBookableResourcesHttpClient(appEnvironment: AppEnvironment): HttpClient =
-    createHttpClient(host = appEnvironment.hostOf(InfomaniakService.Calendar), basePath = "api/")
+public fun createBookableResourcesHttpClient(appEnvironment: AppEnvironment, networkSettings: NetworkSettings): HttpClient =
+    createHttpClient(host = appEnvironment.hostOf(InfomaniakService.Calendar), basePath = "api/", networkSettings = networkSettings)
 
 internal class BookableResourcesRemoteDataSource(private val httpClient: HttpClient) {
 

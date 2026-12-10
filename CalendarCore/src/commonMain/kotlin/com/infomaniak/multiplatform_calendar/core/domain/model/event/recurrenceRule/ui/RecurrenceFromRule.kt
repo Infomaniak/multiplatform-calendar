@@ -26,9 +26,11 @@ public sealed interface UiRecurrence {
 public fun RecurrenceRule?.toUiRecurrence(timing: EventTiming): UiRecurrence {
     if (this == null) return UiRecurrence.None
     val rule = this
+    val occurrenceCount = rule.occurrenceCount
+    val until = rule.until
     // Exception dates remain on EventTiming; UI must preserve them when saving an edit.
-    if (rule.interval < 1 || rule.occurrenceCount != null && rule.occurrenceCount <= 0 ||
-        rule.occurrenceCount != null && rule.until != null ||
+    if (rule.interval < 1 || occurrenceCount != null && occurrenceCount <= 0 ||
+        occurrenceCount != null && until != null ||
         rule.byOccurrencePosition.isNotEmpty() || rule.weekStart != null ||
         rule.byHour.isNotEmpty() || rule.byMinute.isNotEmpty() || rule.bySecond.isNotEmpty() ||
         rule.byYearDay.isNotEmpty() || rule.byWeekNumber.isNotEmpty()
@@ -38,7 +40,9 @@ public fun RecurrenceRule?.toUiRecurrence(timing: EventTiming): UiRecurrence {
     val start = timing.recurrenceStartDate
     val pattern: RecurrencePattern = when (rule.freq) {
         Frequency.Daily -> {
-            if (rule.byDay.isNotEmpty() || rule.byMonthDay.isNotEmpty() || rule.byMonth.isNotEmpty()) return UiRecurrence.Unsupported(rule)
+            if (rule.byDay.isNotEmpty() || rule.byMonthDay.isNotEmpty() || rule.byMonth.isNotEmpty()) return UiRecurrence.Unsupported(
+                rule,
+            )
             RecurrencePattern.Daily
         }
         Frequency.Weekly -> {
@@ -78,15 +82,15 @@ public fun RecurrenceRule?.toUiRecurrence(timing: EventTiming): UiRecurrence {
         else -> return UiRecurrence.Unsupported(rule)
     }
     val end = when {
-        rule.occurrenceCount != null -> RecurrenceEnd.After(rule.occurrenceCount)
-        rule.until != null -> {
-            val date = when (val until = rule.until) {
+        occurrenceCount != null -> RecurrenceEnd.After(occurrenceCount)
+        until != null -> {
+            val date = when (until) {
                 is RecurrenceUntil.DateOnly -> until.date.takeIf { timing.bounds is EventBounds.AllDay }
                 is RecurrenceUntil.Floating -> until.dateTime.date.takeIf { timing.bounds is EventBounds.Floating }
                 is RecurrenceUntil.DateTimeUtc -> (timing.bounds as? EventBounds.Zoned)
                     ?.let { until.instant.toLocalDateTime(it.start.timeZone).date }
             } ?: return UiRecurrence.Unsupported(rule)
-            if (date < start || date.toUntil(timing) != rule.until) return UiRecurrence.Unsupported(rule)
+            if (date < start || date.toUntil(timing) != until) return UiRecurrence.Unsupported(rule)
             RecurrenceEnd.OnDate(date)
         }
         else -> RecurrenceEnd.Never
@@ -101,7 +105,12 @@ public fun RecurrenceRule?.toUiRecurrence(timing: EventTiming): UiRecurrence {
             RecurrencePattern.Daily -> RecurrencePreset.Daily
             is RecurrencePattern.Weekly -> RecurrencePreset.Weekly.takeIf { pattern.days == setOf(start.dayOfWeek) }
             is RecurrencePattern.Monthly -> RecurrencePreset.Monthly.takeIf { pattern.mode == MonthlyMode.DayOfMonth(start.day) }
-            is RecurrencePattern.Yearly -> RecurrencePreset.Yearly.takeIf { pattern.mode == YearlyMode.FixedDate(start.month, start.day) }
+            is RecurrencePattern.Yearly -> RecurrencePreset.Yearly.takeIf {
+                pattern.mode == YearlyMode.FixedDate(
+                    start.month,
+                    start.day,
+                )
+            }
         }
         if (preset != null) return UiRecurrence.Preset(preset)
     }

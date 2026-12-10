@@ -18,15 +18,15 @@ import kotlinx.datetime.toInstant
 import kotlin.time.ExperimentalTime
 
 /** None returns null; Custom must use SimpleRecurrence.toRecurrenceRule instead. */
-public fun RecurrenceType.toRecurrenceRule(timing: EventTiming): RecurrenceRule? {
+public fun RecurrencePreset.toRecurrenceRule(timing: EventTiming): RecurrenceRule? {
     val start = timing.recurrenceStartDate
     return when (this) {
-        RecurrenceType.None -> null
-        RecurrenceType.Daily -> RecurrenceRule(freq = Frequency.Daily)
-        RecurrenceType.Weekly -> RecurrenceRule(freq = Frequency.Weekly, byDay = listOf(WeekDayNum(dayOfWeek = start.dayOfWeek)))
-        RecurrenceType.Monthly -> RecurrenceRule(freq = Frequency.Monthly, byMonthDay = listOf(start.day))
-        RecurrenceType.Yearly -> RecurrenceRule(freq = Frequency.Yearly, byMonth = listOf(start.monthNumber), byMonthDay = listOf(start.day))
-        RecurrenceType.Custom -> error("Custom recurrence requires SimpleRecurrence.toRecurrenceRule(timing)")
+        RecurrencePreset.None -> null
+        RecurrencePreset.Daily -> RecurrenceRule(freq = Frequency.Daily)
+        RecurrencePreset.Weekly -> RecurrenceRule(freq = Frequency.Weekly, byDay = listOf(WeekDayNum(dayOfWeek = start.dayOfWeek)))
+        RecurrencePreset.Monthly -> RecurrenceRule(freq = Frequency.Monthly, byMonthDay = listOf(start.day))
+        RecurrencePreset.Yearly -> RecurrenceRule(freq = Frequency.Yearly, byMonth = listOf(start.monthNumber), byMonthDay = listOf(start.day))
+        RecurrencePreset.Custom -> error("Custom recurrence requires SimpleRecurrence.toRecurrenceRule(timing)")
     }
 }
 

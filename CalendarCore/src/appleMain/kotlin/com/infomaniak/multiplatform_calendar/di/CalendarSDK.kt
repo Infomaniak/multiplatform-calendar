@@ -20,6 +20,7 @@ package com.infomaniak.multiplatform_calendar.di
 import com.infomaniak.multiplatform_calendar.core.data.local.CalendarDatabase
 import com.infomaniak.multiplatform_calendar.core.data.local.DatabaseConfig
 import com.infomaniak.multiplatform_calendar.core.di.CalendarCoreGraph
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.CaldavClientConfig
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.configureCaldavClient
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.di.CaldavClientModule
 import com.infomaniak.multiplatform_core.appenvironment.AppEnvironment
@@ -57,8 +58,7 @@ internal abstract class CalendarSDK internal constructor() : CalendarCoreGraph, 
  * Settings for the calendar part of the SDK.
  *
  * @param databasePath Absolute path of the calendar database file.
- * @param caldavSettings Tunes every CalDAV connection; passing `null` keeps the current configuration:
- * the native defaults, or the settings of a previous call.
+ * @param caldavSettings Tunes every CalDAV connection; `null` keeps the defaults.
  */
 public data class CalendarSettings(
     val databasePath: String,
@@ -77,7 +77,7 @@ public data class CalendarSettings(
  *         databasePath: "/path/to/calendar.db",
  *         appEnvironment: AppEnvironment.Prod.shared,
  *         networkSettings: NetworkClientSettings(userAgent: "Infomaniak Calendar/1.0"),
- *         caldavSettings: CaldavClientSettings(userAgent: "Infomaniak Calendar/1.0", requestTimeoutSeconds: 30),
+ *         caldavSettings: CaldavClientSettings(requestTimeoutSeconds: 30),
  *     ),
  *     crashReport: crashReport,
  *     contacts: ContactsSettings(databasePath: "/path/to/contacts.db"),
@@ -91,21 +91,22 @@ public data class CalendarSettings(
 public object CalendarSDKProvider {
 
     /**
-     * [CalendarSettings.caldavSettings] is applied process-wide before the graph is built; calling
-     * this again with different settings drops the connections cached so far.
+     * [CalendarSettings.networkSettings] and [CalendarSettings.caldavSettings] are applied to CalDAV process-wide before
+     * the graph is built; calling this again drops the connections cached so far.
      */
     public fun sdk(
         calendar: CalendarSettings,
         crashReport: CrashReport,
         contacts: ContactsSettings,
     ): CalendarCoreGraph {
-        calendar.caldavSettings?.let { configureCaldavClient(it.toBridgeConfig()) }
+        val networkSettings = calendar.networkSettings.toNetworkSettings()
+        configureCaldavClient(networkSettings, calendar.caldavSettings?.toBridgeConfig() ?: CaldavClientConfig())
         return createGraphFactory<CalendarSDK.Factory>().create(
             databaseConfig = DatabaseConfig(path = calendar.databasePath),
             crashReport = crashReport,
             contactsSettings = contacts,
             appEnvironment = calendar.appEnvironment,
-            networkSettings = calendar.networkSettings.toNetworkSettings(),
+            networkSettings = networkSettings,
         )
     }
 }

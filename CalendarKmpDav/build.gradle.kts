@@ -78,6 +78,7 @@ kotlin {
     sourceSets {
         commonMain {
             dependencies {
+                api(project(":Network"))
                 implementation(kmpCalendar.kotlinx.serialization)
                 implementation(kmpCalendar.kotlinx.datetime)
             }

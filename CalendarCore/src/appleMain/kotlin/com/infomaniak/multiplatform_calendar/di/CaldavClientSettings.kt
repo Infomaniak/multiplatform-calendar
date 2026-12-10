@@ -36,7 +36,6 @@ import kotlin.time.Duration.Companion.seconds
  * `AppleIdAccessors`).
  */
 public data class CaldavClientSettings(
-    val userAgent: String,
     val requestTimeoutSeconds: Double = CaldavClientConfig.DEFAULT_REQUEST_TIMEOUT.inSeconds,
     val connectTimeoutSeconds: Double = CaldavClientConfig.DEFAULT_CONNECT_TIMEOUT.inSeconds,
     val maxIdleConnectionsPerHost: Int = CaldavClientConfig.DEFAULT_MAX_IDLE_CONNECTIONS_PER_HOST,
@@ -56,7 +55,6 @@ public data class CaldavDebugInterceptionSettings(
 )
 
 internal fun CaldavClientSettings.toBridgeConfig() = CaldavClientConfig(
-    userAgent = userAgent,
     requestTimeout = requestTimeoutSeconds.seconds,
     connectTimeout = connectTimeoutSeconds.seconds,
     maxIdleConnectionsPerHost = maxIdleConnectionsPerHost,

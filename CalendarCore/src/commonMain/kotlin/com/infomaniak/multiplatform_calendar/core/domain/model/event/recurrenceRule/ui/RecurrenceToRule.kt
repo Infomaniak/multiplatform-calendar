@@ -30,6 +30,8 @@ import kotlinx.datetime.number
 import kotlinx.datetime.toInstant
 import kotlin.time.ExperimentalTime
 
+/** Converts a UI recurrence option into a [RecurrenceRule]. */
+@Throws(IllegalArgumentException::class)
 public fun UiRecurrence.toRecurrenceRule(timing: EventTiming): RecurrenceRule = when (this) {
     is UiRecurrence.Preset -> type.toRecurrenceRule(timing)
     is UiRecurrence.Custom -> value.toRecurrenceRule(timing)

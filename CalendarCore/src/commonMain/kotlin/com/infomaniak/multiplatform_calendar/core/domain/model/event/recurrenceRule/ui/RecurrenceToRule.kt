@@ -26,6 +26,7 @@ import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recur
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.atTime
+import kotlinx.datetime.number
 import kotlinx.datetime.toInstant
 import kotlin.time.ExperimentalTime
 
@@ -41,7 +42,7 @@ public fun RecurrencePreset.toRecurrenceRule(timing: EventTiming): RecurrenceRul
         RecurrencePreset.Monthly -> RecurrenceRule(freq = Frequency.Monthly, byMonthDay = listOf(start.day))
         RecurrencePreset.Yearly -> RecurrenceRule(
             freq = Frequency.Yearly,
-            byMonth = listOf(start.monthNumber),
+            byMonth = listOf(start.month.number),
             byMonthDay = listOf(start.day),
         )
     }

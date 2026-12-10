@@ -17,16 +17,14 @@ import kotlinx.datetime.atTime
 import kotlinx.datetime.toInstant
 import kotlin.time.ExperimentalTime
 
-/** None returns null; Custom must use SimpleRecurrence.toRecurrenceRule instead. */
-public fun RecurrencePreset.toRecurrenceRule(timing: EventTiming): RecurrenceRule? {
+/** Converts a preset recurrence option into a [RecurrenceRule]. */
+public fun RecurrencePreset.toRecurrenceRule(timing: EventTiming): RecurrenceRule {
     val start = timing.recurrenceStartDate
     return when (this) {
-        RecurrencePreset.None -> null
         RecurrencePreset.Daily -> RecurrenceRule(freq = Frequency.Daily)
         RecurrencePreset.Weekly -> RecurrenceRule(freq = Frequency.Weekly, byDay = listOf(WeekDayNum(dayOfWeek = start.dayOfWeek)))
         RecurrencePreset.Monthly -> RecurrenceRule(freq = Frequency.Monthly, byMonthDay = listOf(start.day))
         RecurrencePreset.Yearly -> RecurrenceRule(freq = Frequency.Yearly, byMonth = listOf(start.monthNumber), byMonthDay = listOf(start.day))
-        RecurrencePreset.Custom -> error("Custom recurrence requires SimpleRecurrence.toRecurrenceRule(timing)")
     }
 }
 

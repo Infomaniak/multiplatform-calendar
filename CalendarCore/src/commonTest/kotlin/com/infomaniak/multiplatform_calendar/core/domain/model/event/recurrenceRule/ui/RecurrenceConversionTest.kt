@@ -48,7 +48,6 @@ class RecurrenceConversionTest {
 
     @Test
     fun noRecurrenceIsNullInBothDirections() {
-        assertNull(RecurrencePreset.None.toRecurrenceRule(allDay()))
         assertEquals(UiRecurrence.None, (null as RecurrenceRule?).toUiRecurrence(allDay()))
     }
 
@@ -68,7 +67,6 @@ class RecurrenceConversionTest {
             RecurrenceRule(Frequency.Yearly, byMonth = listOf(12), byMonthDay = listOf(21)),
             RecurrencePreset.Yearly.toRecurrenceRule(timing),
         )
-        assertFailsWith<IllegalStateException> { RecurrencePreset.Custom.toRecurrenceRule(timing) }
     }
 
     @Test

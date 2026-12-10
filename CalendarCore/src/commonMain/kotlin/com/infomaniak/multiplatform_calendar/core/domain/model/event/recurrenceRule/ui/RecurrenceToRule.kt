@@ -40,6 +40,7 @@ public fun UiRecurrence.toRecurrenceRule(timing: EventTiming): RecurrenceRule = 
 }
 
 /** Converts a preset recurrence option into a [RecurrenceRule]. */
+@Throws(IllegalArgumentException::class)
 public fun RecurrencePreset.toRecurrenceRule(timing: EventTiming): RecurrenceRule {
     val start = timing.recurrenceStartDate
     return when (this) {
@@ -58,6 +59,7 @@ public fun RecurrencePreset.toRecurrenceRule(timing: EventTiming): RecurrenceRul
 }
 
 /** Creates a rule without modifying EventEditData/EventTiming or exception dates. */
+@Throws(IllegalArgumentException::class)
 public fun SimpleRecurrence.toRecurrenceRule(timing: EventTiming): RecurrenceRule {
     require(interval >= 1) { "interval must be positive" }
     val base = when (val p = pattern) {

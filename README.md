@@ -53,6 +53,8 @@ multiplatform-calendar/
 │   └── build.gradle.kts             # AppEnvironment module build (publish)
 ├── Network/                         # Shared Infomaniak API client (HttpClient factory, ApiResponse)
 │   └── build.gradle.kts             # Network module build (publish)
+├── TimeZones/                       # timeZoneOf: TimeZone.of cached by id
+│   └── build.gradle.kts             # TimeZones module build (publish)
 ├── build.gradle.kts                 # Root aggregator (no sources)
 ├── buildRelease                     # Script to build & zip MultiplatformCalendar.xcframework for iOS/macOS release
 └── buildRust                        # Script for standalone Rust compilation (optional, Gradle handles it)
@@ -74,6 +76,7 @@ multiplatform-calendar/
 | **Recurrence**       | Standalone RFC 5545 recurrence model, RRULE parser/serializer, and localized rule formatting for **Android, iOS, macOS, JS and Wasm** |
 | **AppEnvironment**   | `AppEnvironment` (`Prod`, `Preprod`, `Custom(domain, hostOverrides)`) and `InfomaniakService`: the Infomaniak servers the modules reach |
 | **Network**          | Shared Infomaniak API client: `createHttpClient` (one engine for all clients), `NetworkSettings` (user agent of every client, CalDAV included), `ApiResponse`, `ApiErrorException` |
+| **TimeZones**        | `timeZoneOf(id)`: `TimeZone.of` cached by id, as kotlinx-datetime re-reads the time-zone database on each call on Apple |
 
 ### Recurrence localization
 

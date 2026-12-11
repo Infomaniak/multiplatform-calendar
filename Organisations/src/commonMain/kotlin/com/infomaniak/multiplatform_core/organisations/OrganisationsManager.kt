@@ -18,6 +18,7 @@
 package com.infomaniak.multiplatform_core.organisations
 
 import com.infomaniak.multiplatform_core.appenvironment.AppEnvironment
+import com.infomaniak.multiplatform_core.network.NetworkSettings
 import com.infomaniak.multiplatform_core.organisations.data.local.OrganisationsDatabase
 import com.infomaniak.multiplatform_core.organisations.data.remote.OrganisationsRemoteDataSource
 import com.infomaniak.multiplatform_core.organisations.data.remote.createOrganisationsHttpClient
@@ -52,10 +53,11 @@ public class OrganisationsManager internal constructor(
     public constructor(
         database: OrganisationsDatabase,
         appEnvironment: AppEnvironment,
+        userAgent: String,
         crashReport: CrashReport,
     ) : this(
         database = database,
-        httpClient = createOrganisationsHttpClient(appEnvironment),
+        httpClient = createOrganisationsHttpClient(appEnvironment, NetworkSettings(userAgent)),
         crashReport = crashReport,
     )
 

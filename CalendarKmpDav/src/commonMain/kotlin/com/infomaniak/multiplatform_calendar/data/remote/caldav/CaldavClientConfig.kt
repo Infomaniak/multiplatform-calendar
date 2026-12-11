@@ -18,6 +18,7 @@
 package com.infomaniak.multiplatform_calendar.data.remote.caldav
 
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.DavAccount
+import com.infomaniak.multiplatform_core.network.NetworkSettings
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import uniffi.caldav_bridge.DavClientConfig as RustDavClientConfig
@@ -28,11 +29,10 @@ import uniffi.caldav_bridge.evictDavClients as rustEvictDavClients
  * Tunables applied to every CalDAV connection opened by the bridge. Install with
  * [configureCaldavClient].
  *
- * Every knob but [userAgent] has a default, pinned here rather than left to the underlying library so
+ * Every knob has a default, pinned here rather than left to the underlying library so
  * the effective behaviour stays explicit and reproducible across `fast-dav-rs` upgrades.
  */
 data class CaldavClientConfig(
-    val userAgent: String,
     val requestTimeout: Duration = DEFAULT_REQUEST_TIMEOUT,
     val connectTimeout: Duration = DEFAULT_CONNECT_TIMEOUT,
     val maxIdleConnectionsPerHost: Int = DEFAULT_MAX_IDLE_CONNECTIONS_PER_HOST,
@@ -40,7 +40,6 @@ data class CaldavClientConfig(
     val debugInterception: CaldavDebugInterception? = null,
 ) {
     init {
-        require(userAgent.isNotBlank()) { "userAgent must not be blank" }
         // These cross into Rust as unsigned, where a negative value would silently wrap into a huge
         // one. The bridge rejects zero too, so reject anything non-positive here for a clear error.
         requirePositive(requestTimeout.inWholeMilliseconds, "requestTimeout")
@@ -67,7 +66,8 @@ private fun requirePositive(value: Long, name: String) {
 }
 
 /** Call once at startup, before the first sync. Calling it again drops the existing connections. */
-fun configureCaldavClient(config: CaldavClientConfig) = rustConfigureDavClient(config.toRust())
+fun configureCaldavClient(networkSettings: NetworkSettings, config: CaldavClientConfig = CaldavClientConfig()) =
+    rustConfigureDavClient(config.toRust(networkSettings.userAgent))
 
 /**
  * Drop the connections cached for [account], along with the password they were built with.
@@ -77,7 +77,7 @@ fun configureCaldavClient(config: CaldavClientConfig) = rustConfigureDavClient(c
  */
 fun evictCaldavClient(account: DavAccount) = rustEvictDavClients(account.baseUrl, account.username)
 
-private fun CaldavClientConfig.toRust() = RustDavClientConfig(
+private fun CaldavClientConfig.toRust(userAgent: String) = RustDavClientConfig(
     userAgent = userAgent,
     timeoutMs = requestTimeout.inWholeMilliseconds.toULong(),
     connectTimeoutMs = connectTimeout.inWholeMilliseconds.toULong(),

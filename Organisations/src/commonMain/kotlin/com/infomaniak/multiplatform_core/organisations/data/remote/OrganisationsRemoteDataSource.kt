@@ -19,6 +19,7 @@ package com.infomaniak.multiplatform_core.organisations.data.remote
 
 import com.infomaniak.multiplatform_core.appenvironment.AppEnvironment
 import com.infomaniak.multiplatform_core.appenvironment.InfomaniakService
+import com.infomaniak.multiplatform_core.network.NetworkSettings
 import com.infomaniak.multiplatform_core.organisations.data.remote.model.ApiOrganisation
 import com.infomaniak.multiplatform_core.organisations.domain.model.exceptions.OrganisationsErrorCause
 import com.infomaniak.multiplatform_core.organisations.domain.model.exceptions.OrganisationsException
@@ -36,8 +37,8 @@ import kotlin.native.HiddenFromObjC
 
 @OptIn(ExperimentalObjCRefinement::class)
 @HiddenFromObjC
-public fun createOrganisationsHttpClient(appEnvironment: AppEnvironment): HttpClient =
-    createHttpClient(host = appEnvironment.hostOf(InfomaniakService.Api), basePath = "1/")
+public fun createOrganisationsHttpClient(appEnvironment: AppEnvironment, networkSettings: NetworkSettings): HttpClient =
+    createHttpClient(host = appEnvironment.hostOf(InfomaniakService.Api), basePath = "1/", networkSettings = networkSettings)
 
 internal class OrganisationsRemoteDataSource(private val httpClient: HttpClient) {
 

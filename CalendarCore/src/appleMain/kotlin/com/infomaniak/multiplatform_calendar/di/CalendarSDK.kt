@@ -20,11 +20,13 @@ package com.infomaniak.multiplatform_calendar.di
 import com.infomaniak.multiplatform_calendar.core.data.local.CalendarDatabase
 import com.infomaniak.multiplatform_calendar.core.data.local.DatabaseConfig
 import com.infomaniak.multiplatform_calendar.core.di.CalendarCoreGraph
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.CaldavClientConfig
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.configureCaldavClient
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.di.CaldavClientModule
 import com.infomaniak.multiplatform_core.appenvironment.AppEnvironment
 import com.infomaniak.multiplatform_core.contacts.ContactsSettings
 import com.infomaniak.multiplatform_core.crashreport.CrashReport
+import com.infomaniak.multiplatform_core.network.NetworkSettings
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Provides
@@ -47,6 +49,7 @@ internal abstract class CalendarSDK internal constructor() : CalendarCoreGraph, 
             @Provides crashReport: CrashReport,
             @Provides contactsSettings: ContactsSettings,
             @Provides appEnvironment: AppEnvironment,
+            @Provides networkSettings: NetworkSettings,
         ): CalendarSDK
     }
 }
@@ -55,12 +58,12 @@ internal abstract class CalendarSDK internal constructor() : CalendarCoreGraph, 
  * Settings for the calendar part of the SDK.
  *
  * @param databasePath Absolute path of the calendar database file.
- * @param caldavSettings Tunes every CalDAV connection; passing `null` keeps the current configuration:
- * the native defaults, or the settings of a previous call.
+ * @param caldavSettings Tunes every CalDAV connection; `null` keeps the defaults.
  */
 public data class CalendarSettings(
     val databasePath: String,
     val appEnvironment: AppEnvironment,
+    val networkSettings: NetworkClientSettings,
     val caldavSettings: CaldavClientSettings? = null,
 )
 
@@ -73,7 +76,8 @@ public data class CalendarSettings(
  *     calendar: CalendarSettings(
  *         databasePath: "/path/to/calendar.db",
  *         appEnvironment: AppEnvironment.Prod.shared,
- *         caldavSettings: CaldavClientSettings(userAgent: "Infomaniak Calendar/1.0", requestTimeoutSeconds: 30),
+ *         networkSettings: NetworkClientSettings(userAgent: "Infomaniak Calendar/1.0"),
+ *         caldavSettings: CaldavClientSettings(requestTimeoutSeconds: 30),
  *     ),
  *     crashReport: crashReport,
  *     contacts: ContactsSettings(databasePath: "/path/to/contacts.db"),
@@ -87,20 +91,22 @@ public data class CalendarSettings(
 public object CalendarSDKProvider {
 
     /**
-     * [CalendarSettings.caldavSettings] is applied process-wide before the graph is built; calling
-     * this again with different settings drops the connections cached so far.
+     * [CalendarSettings.networkSettings] and [CalendarSettings.caldavSettings] are applied to CalDAV process-wide before
+     * the graph is built; calling this again drops the connections cached so far.
      */
     public fun sdk(
         calendar: CalendarSettings,
         crashReport: CrashReport,
         contacts: ContactsSettings,
     ): CalendarCoreGraph {
-        calendar.caldavSettings?.let { configureCaldavClient(it.toBridgeConfig()) }
+        val networkSettings = calendar.networkSettings.toNetworkSettings()
+        configureCaldavClient(networkSettings, calendar.caldavSettings?.toBridgeConfig() ?: CaldavClientConfig())
         return createGraphFactory<CalendarSDK.Factory>().create(
             databaseConfig = DatabaseConfig(path = calendar.databasePath),
             crashReport = crashReport,
             contactsSettings = contacts,
             appEnvironment = calendar.appEnvironment,
+            networkSettings = networkSettings,
         )
     }
 }

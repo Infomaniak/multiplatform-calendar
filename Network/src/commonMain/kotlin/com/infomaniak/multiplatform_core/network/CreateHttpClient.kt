@@ -19,6 +19,7 @@ package com.infomaniak.multiplatform_core.network
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.plugins.UserAgent
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.http.URLProtocol
@@ -37,8 +38,12 @@ import kotlinx.serialization.json.JsonNamingStrategy
 public fun createHttpClient(
     host: String,
     basePath: String,
+    networkSettings: NetworkSettings,
     engine: HttpClientEngine = sharedHttpEngine,
 ): HttpClient = HttpClient(engine) {
+    install(UserAgent) {
+        agent = networkSettings.userAgent
+    }
     install(ContentNegotiation) {
         json(
             Json(DefaultJson) {

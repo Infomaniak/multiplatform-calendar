@@ -18,6 +18,7 @@
 package com.infomaniak.multiplatform_calendar.core.domain.model.event
 
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
+import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarSourceColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.IcalDateValue
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.RecurrenceKey
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency
@@ -125,7 +126,7 @@ class OccurrenceResolutionTest {
         val slot = LocalDateTime(2026, 1, 2, 10, 0)
         val base = dailyMaster("event://exdate", RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3))
         val master =
-            base.copy(timing = base.timing.copy(exDates = listOf(IcalDateValue.Zoned(slot.toInstant(TimeZone.UTC), "UTC"))))
+            base.copy(content = base.content.copy(timing = base.timing.copy(exDates = listOf(IcalDateValue.Zoned(slot.toInstant(TimeZone.UTC), "UTC")))))
 
         assertNull(resolve(EventWithOverrides(master), recurrenceId(master.masterEventId, slot)))
     }
@@ -135,7 +136,7 @@ class OccurrenceResolutionTest {
         val rDate = LocalDateTime(2026, 1, 10, 10, 0)
         val base = dailyMaster("event://rdate", RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 1))
         val master =
-            base.copy(timing = base.timing.copy(rDates = listOf(IcalDateValue.Zoned(rDate.toInstant(TimeZone.UTC), "UTC"))))
+            base.copy(content = base.content.copy(timing = base.timing.copy(rDates = listOf(IcalDateValue.Zoned(rDate.toInstant(TimeZone.UTC), "UTC")))))
         val requested = recurrenceId(master.masterEventId, rDate)
 
         val resolved = resolve(EventWithOverrides(master), requested)
@@ -149,9 +150,11 @@ class OccurrenceResolutionTest {
     fun resolveOccurrence_returnsMasterStartForRDateOnlySeries() = runTest {
         val base = dailyMaster("event://rdate-only", RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 1))
         val master = base.copy(
-            timing = base.timing.copy(
-                recurrenceRule = null,
-                rDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-01-10T10:00:00Z"), "UTC")),
+            content = base.content.copy(
+                timing = base.timing.copy(
+                    recurrenceRule = null,
+                    rDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-01-10T10:00:00Z"), "UTC")),
+                ),
             ),
         )
 
@@ -168,9 +171,11 @@ class OccurrenceResolutionTest {
     fun resolveOccurrence_returnsRDateForRDateOnlySeries() = runTest {
         val base = dailyMaster("event://rdate-only", RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 1))
         val master = base.copy(
-            timing = base.timing.copy(
-                recurrenceRule = null,
-                rDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-01-10T10:00:00Z"), "UTC")),
+            content = base.content.copy(
+                timing = base.timing.copy(
+                    recurrenceRule = null,
+                    rDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-01-10T10:00:00Z"), "UTC")),
+                ),
             ),
         )
 
@@ -187,9 +192,11 @@ class OccurrenceResolutionTest {
     fun resolveOccurrence_returnsNullForUnknownRDateOnlySlot() = runTest {
         val base = dailyMaster("event://rdate-only", RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 1))
         val master = base.copy(
-            timing = base.timing.copy(
-                recurrenceRule = null,
-                rDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-01-10T10:00:00Z"), "UTC")),
+            content = base.content.copy(
+                timing = base.timing.copy(
+                    recurrenceRule = null,
+                    rDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-01-10T10:00:00Z"), "UTC")),
+                ),
             ),
         )
 
@@ -325,7 +332,7 @@ class OccurrenceResolutionTest {
         val slot = LocalDateTime(2026, 1, 2, 10, 0)
         val base = dailyMaster("event://exdate-override", RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3))
         val master =
-            base.copy(timing = base.timing.copy(exDates = listOf(IcalDateValue.Zoned(slot.toInstant(TimeZone.UTC), "UTC"))))
+            base.copy(content = base.content.copy(timing = base.timing.copy(exDates = listOf(IcalDateValue.Zoned(slot.toInstant(TimeZone.UTC), "UTC")))))
         val override = master.overrideAt(originalStart = slot)
 
         assertEquals(
@@ -340,7 +347,7 @@ class OccurrenceResolutionTest {
     @Test
     fun resolveOccurrence_returnsNullWhenMasterIsNoLongerRecurring() = runTest {
         val recurring = dailyMaster("event://stale", RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3))
-        val nonRecurring = recurring.copy(timing = recurring.timing.copy(recurrenceRule = null, rDates = emptyList()))
+        val nonRecurring = recurring.copy(content = recurring.content.copy(timing = recurring.timing.copy(recurrenceRule = null, rDates = emptyList())))
 
         assertNull(
             resolve(
@@ -472,7 +479,9 @@ class OccurrenceResolutionTest {
         val allDay = allDayMaster("event://all-day", RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3))
         val exDateBase = dailyMaster("event://exdate", RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3))
         val withExDate = exDateBase.copy(
-            timing = exDateBase.timing.copy(exDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-01-02T10:00:00Z"), "UTC"))),
+            content = exDateBase.content.copy(
+                timing = exDateBase.timing.copy(exDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-01-02T10:00:00Z"), "UTC"))),
+            ),
         )
         val overrideBase = dailyMaster("event://override", RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3))
         val movedOverride = overrideBase.overrideAt(
@@ -526,11 +535,13 @@ class OccurrenceResolutionTest {
     fun resolveOccurrence_neverReturnsWrongOccurrenceIdOnInvalidCases() = runTest {
         val base = dailyMaster("event://invariant", RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3))
         val master = base.copy(
-            timing = base.timing.copy(exDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-01-02T10:00:00Z"), "UTC"))),
+            content = base.content.copy(
+                timing = base.timing.copy(exDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-01-02T10:00:00Z"), "UTC"))),
+            ),
         )
         val cancelledOverride =
             master.overrideAt(originalStart = LocalDateTime(2026, 1, 3, 10, 0), status = EventStatus.CANCELLED)
-        val nonRecurring = base.copy(timing = base.timing.copy(recurrenceRule = null, rDates = emptyList()))
+        val nonRecurring = base.copy(content = base.content.copy(timing = base.timing.copy(recurrenceRule = null, rDates = emptyList())))
 
         val nullCases = listOf(
             EventWithOverrides(master) to recurrenceId(master.masterEventId, LocalDateTime(2026, 1, 10, 10, 0)), // after count
@@ -585,14 +596,16 @@ class OccurrenceResolutionTest {
         occurrenceId = OccurrenceId.Master(EventId(id)),
         calendarId = CalendarId("calendar://test"),
         accountId = AccountId(1L),
-        title = "Test",
-        timing = zonedTiming(
-            start = LocalDateTime(2026, 1, 1, 10, 0),
-            end = LocalDateTime(2026, 1, 1, 11, 0),
-            zone = TimeZone.UTC,
-            recurrenceRule = rule,
+        content = EventContentData(
+            title = "Test",
+            timing = zonedTiming(
+                start = LocalDateTime(2026, 1, 1, 10, 0),
+                end = LocalDateTime(2026, 1, 1, 11, 0),
+                zone = TimeZone.UTC,
+                recurrenceRule = rule,
+            ),
         ),
-        colors = EventColors.from(eventSourceColor = 0xFF2196F3.toInt(), calendarSourceColor = 0xFF2196F3.toInt()),
+        calendarSourceColor = CalendarSourceColor(0xFF2196F3.toInt()),
         canEdit = true,
     )
 
@@ -606,14 +619,16 @@ class OccurrenceResolutionTest {
         occurrenceId = OccurrenceId.Master(EventId(id)),
         calendarId = CalendarId("calendar://test"),
         accountId = AccountId(1L),
-        title = "Test",
-        timing = zonedTiming(
-            start = start,
-            end = LocalDateTime(start.date, LocalTime(start.hour + 1, start.minute)),
-            zone = zone,
-            recurrenceRule = rule,
+        content = EventContentData(
+            title = "Test",
+            timing = zonedTiming(
+                start = start,
+                end = LocalDateTime(start.date, LocalTime(start.hour + 1, start.minute)),
+                zone = zone,
+                recurrenceRule = rule,
+            ),
         ),
-        colors = EventColors.from(eventSourceColor = 0xFF2196F3.toInt(), calendarSourceColor = 0xFF2196F3.toInt()),
+        calendarSourceColor = CalendarSourceColor(0xFF2196F3.toInt()),
         canEdit = true,
     )
 
@@ -622,13 +637,15 @@ class OccurrenceResolutionTest {
         occurrenceId = OccurrenceId.Master(EventId(id)),
         calendarId = CalendarId("calendar://test"),
         accountId = AccountId(1L),
-        title = "Test",
-        timing = floatingTiming(
-            start = LocalDateTime(2026, 1, 1, 10, 0),
-            end = LocalDateTime(2026, 1, 1, 11, 0),
-            recurrenceRule = rule,
+        content = EventContentData(
+            title = "Test",
+            timing = floatingTiming(
+                start = LocalDateTime(2026, 1, 1, 10, 0),
+                end = LocalDateTime(2026, 1, 1, 11, 0),
+                recurrenceRule = rule,
+            ),
         ),
-        colors = EventColors.from(eventSourceColor = 0xFF2196F3.toInt(), calendarSourceColor = 0xFF2196F3.toInt()),
+        calendarSourceColor = CalendarSourceColor(0xFF2196F3.toInt()),
         canEdit = true,
     )
 
@@ -637,13 +654,15 @@ class OccurrenceResolutionTest {
         occurrenceId = OccurrenceId.Master(EventId(id)),
         calendarId = CalendarId("calendar://test"),
         accountId = AccountId(1L),
-        title = "Test",
-        timing = allDayTiming(
-            start = LocalDate(2026, 1, 1),
-            end = LocalDate(2026, 1, 2),
-            recurrenceRule = rule,
+        content = EventContentData(
+            title = "Test",
+            timing = allDayTiming(
+                start = LocalDate(2026, 1, 1),
+                end = LocalDate(2026, 1, 2),
+                recurrenceRule = rule,
+            ),
         ),
-        colors = EventColors.from(eventSourceColor = 0xFF2196F3.toInt(), calendarSourceColor = 0xFF2196F3.toInt()),
+        calendarSourceColor = CalendarSourceColor(0xFF2196F3.toInt()),
         canEdit = true,
     )
 
@@ -655,7 +674,7 @@ class OccurrenceResolutionTest {
                 until = RecurrenceUntil.DateTimeUtc(LocalDateTime(2026, 1, untilDay, 23, 59, 59).toInstant(TimeZone.UTC)),
             ),
         )
-        return base.copy(timing = base.timing.copy(rDates = rDates))
+        return base.copy(content = base.content.copy(timing = base.timing.copy(rDates = rDates)))
     }
 
     private fun Event.overrideAt(
@@ -666,14 +685,16 @@ class OccurrenceResolutionTest {
         val key = RecurrenceKey.Utc(originalStart.toInstant(TimeZone.UTC))
         val override = copy(
             occurrenceId = OccurrenceId.Recurrence(masterEventId, key),
-            title = "Moved instance",
-            status = status,
-            timing = timing.copy(
-                bounds = timing.bounds.movedTo(
-                    start = movedTo,
-                    end = LocalDateTime(movedTo.date, LocalTime(movedTo.hour + 1, movedTo.minute)),
+            content = content.copy(
+                title = "Moved instance",
+                status = status,
+                timing = content.timing.copy(
+                    bounds = content.timing.bounds.movedTo(
+                        start = movedTo,
+                        end = LocalDateTime(movedTo.date, LocalTime(movedTo.hour + 1, movedTo.minute)),
+                    ),
+                    recurrenceRule = null,
                 ),
-                recurrenceRule = null,
             ),
         )
         return key to override

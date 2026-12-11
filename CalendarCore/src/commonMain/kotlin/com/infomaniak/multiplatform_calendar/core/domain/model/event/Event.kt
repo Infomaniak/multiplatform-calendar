@@ -19,16 +19,15 @@
 package com.infomaniak.multiplatform_calendar.core.domain.model.event
 
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
-import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.EventAlarm
+import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarSourceColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.RecurrenceScope
 import com.infomaniak.multiplatform_core.account.domain.model.AccountId
 import kotlin.experimental.ExperimentalObjCRefinement
 import kotlin.native.HiddenFromObjC
-import kotlin.time.ExperimentalTime
-import kotlin.time.Instant
 
-@OptIn(ExperimentalTime::class, ExperimentalObjCRefinement::class)
-public data class Event(
+@OptIn(ExperimentalObjCRefinement::class)
+@ConsistentCopyVisibility
+public data class Event internal constructor(
     @HiddenFromObjC
     val masterEventId: EventId,
     @HiddenFromObjC
@@ -37,24 +36,13 @@ public data class Event(
     val calendarId: CalendarId,
     @HiddenFromObjC
     val accountId: AccountId,
-    val title: String,
-    val description: String? = null, // Marked blocks are removed by the domain mapper
-    val location: Location? = null,
-    val status: EventStatus? = null,
-    val timeBlocking: TimeBlocking? = null,
-    val classification: Classification = Classification.Public,
-    val categories: List<String> = emptyList(),
-    val meetRoomUrl: String? = null,
-    val attachments: List<EventAttachment> = emptyList(),
-    val timing: EventTiming,
-    val lastModified: Instant? = null,
-    val attendees: List<Attendee> = emptyList(),
-    val organizer: Organizer? = null,
-    val colors: EventColors,
+    internal val content: EventContentData,
+    internal val calendarSourceColor: CalendarSourceColor,
     val canEdit: Boolean,
-    val alarms: List<EventAlarm> = emptyList(),
     internal val recurrenceMasterBounds: EventBounds? = null, // `null` for master and standalone events
-) {
+) : EventContent by content {
+    val colors: EventColors by lazy { EventColors.from(content.color?.argb, calendarSourceColor.argb) }
+
     /**
      * Whether this event is one materialized instance of a recurring series.
      *

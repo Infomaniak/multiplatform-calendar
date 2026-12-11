@@ -443,6 +443,97 @@ class EventDaySliceTest {
         )
     }
 
+    @Test
+    fun groupDaySlicesByDay_withGrouping_putsTheEventStartedEarliestFirst_whateverTheRange() = runTest {
+        val events = listOf(
+            allDay(LocalDate(2026, 1, 6), LocalDate(2026, 1, 11), id = "event://startsInRange"),
+            allDay(LocalDate(2026, 1, 3), LocalDate(2026, 1, 8), id = "event://startedBefore"),
+        )
+
+        val byDay = events.map(Event::toSummary).groupDaySlicesByDay(
+            rangeStart = parisInstant(2026, 1, 6, 0, 0),
+            rangeEnd = parisInstant(2026, 1, 13, 0, 0),
+            timeZone = paris,
+            grouping = MultiDayGrouping.UntimedEvents,
+        )
+
+        assertEquals(
+            listOf("event://startedBefore", "event://startsInRange"),
+            byDay.getValue(LocalDate(2026, 1, 6)).map { it.event.occurrenceId.value },
+        )
+    }
+
+    @Test
+    fun groupDaySlicesByDay_withGrouping_putsTheEventEndingLatestFirst_whenCutToTheSameDays() = runTest {
+        val events = listOf(
+            allDay(LocalDate(2026, 1, 6), LocalDate(2026, 1, 13), id = "event://a"),
+            allDay(LocalDate(2026, 1, 6), LocalDate(2026, 1, 20), id = "event://b"),
+        )
+
+        for (rangeEndDay in listOf(7, 9)) {
+            val byDay = events.map(Event::toSummary).groupDaySlicesByDay(
+                rangeStart = parisInstant(2026, 1, 6, 0, 0),
+                rangeEnd = parisInstant(2026, 1, rangeEndDay, 0, 0),
+                timeZone = paris,
+                grouping = MultiDayGrouping.UntimedEvents,
+            )
+
+            assertEquals(
+                listOf("event://b", "event://a"),
+                byDay.getValue(LocalDate(2026, 1, 6)).map { it.event.occurrenceId.value },
+                "rangeEnd = January $rangeEndDay",
+            )
+        }
+    }
+
+    @Test
+    fun groupDaySlicesByDay_withAllEvents_keepsTimedEventsOrderedByTheirWholeEvent_overEveryWeekAndRange() = runTest {
+        val events = listOf(
+            timed(LocalDateTime(2026, 1, 7, 10, 0), LocalDateTime(2026, 1, 21, 12, 0), paris, "event://startsLater"),
+            timed(LocalDateTime(2026, 1, 7, 9, 0), LocalDateTime(2026, 1, 21, 9, 0), paris, "event://endsEarlier"),
+            timed(LocalDateTime(2026, 1, 7, 9, 0), LocalDateTime(2026, 1, 21, 10, 0), paris, "event://first"),
+        )
+        val expected = listOf("event://first", "event://endsEarlier", "event://startsLater")
+        val ranges = listOf(
+            parisInstant(2026, 1, 5, 0, 0) to parisInstant(2026, 1, 26, 0, 0),
+            parisInstant(2026, 1, 13, 0, 0) to parisInstant(2026, 1, 14, 0, 0),
+            parisInstant(2026, 1, 20, 0, 0) to parisInstant(2026, 1, 23, 0, 0),
+        )
+
+        for ((rangeStart, rangeEnd) in ranges) {
+            val byDay = events.map(Event::toSummary).groupDaySlicesByDay(
+                rangeStart = rangeStart,
+                rangeEnd = rangeEnd,
+                timeZone = paris,
+                grouping = MultiDayGrouping.AllEvents(weekStart = DayOfWeek.MONDAY),
+            )
+
+            for ((day, slices) in byDay) {
+                assertEquals(expected, slices.map { it.event.occurrenceId.value }, "$day in $rangeStart..$rangeEnd")
+            }
+        }
+    }
+
+    @Test
+    fun groupDaySlicesByDay_withGrouping_putsTheEventStartedEarliestFirst_whenTheRangeCutsItToOneDay() = runTest {
+        val events = listOf(
+            allDay(LocalDate(2026, 1, 5), LocalDate(2026, 1, 10), id = "event://startsInRange"),
+            allDay(LocalDate(2026, 1, 3), LocalDate(2026, 1, 6), id = "event://endsOnFirstDay"),
+        )
+
+        val byDay = events.map(Event::toSummary).groupDaySlicesByDay(
+            rangeStart = parisInstant(2026, 1, 5, 0, 0),
+            rangeEnd = parisInstant(2026, 1, 8, 0, 0),
+            timeZone = paris,
+            grouping = MultiDayGrouping.UntimedEvents,
+        )
+
+        assertEquals(
+            listOf("event://endsOnFirstDay", "event://startsInRange"),
+            byDay.getValue(LocalDate(2026, 1, 5)).map { it.event.occurrenceId.value },
+        )
+    }
+
     // ---- Cancellation --------------------------------------------------------------------------
 
     @Test

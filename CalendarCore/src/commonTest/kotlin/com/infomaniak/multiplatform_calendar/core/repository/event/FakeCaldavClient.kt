@@ -47,6 +47,9 @@ internal class FakeCaldavClient : CalendarSyncRemoteSource {
     var fetchFailure: Throwable? = null
     /** Thrown by the next updates, one per update, before they succeed again. */
     val updateFailures = ArrayDeque<Throwable>()
+    /** Thrown by the next creates, one per create, before they succeed again. */
+    val createFailures = ArrayDeque<Throwable>()
+    var onCreate: (suspend () -> Unit)? = null
     /** Thrown by the next deletes, one per delete, before they succeed again. */
     val deleteFailures = ArrayDeque<Throwable>()
     val updates = mutableListOf<Pair<String, String>>()
@@ -141,7 +144,9 @@ internal class FakeCaldavClient : CalendarSyncRemoteSource {
     }
 
     override suspend fun createEvent(credentials: DavAccount, calendarUrl: String, icsData: String): RemoteDavEventRef {
+        createFailures.removeFirstOrNull()?.let { throw it }
         creates += calendarUrl to icsData
+        onCreate?.invoke()
         calls += "create"
         writeCredentials += calendarUrl to credentials
         return createdRef

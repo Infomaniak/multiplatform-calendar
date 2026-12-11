@@ -55,4 +55,6 @@ mod participation_tests;
 mod principal_tests;
 #[cfg(test)]
 mod calendars_tests;
+#[cfg(test)]
+mod uid_tests;
 

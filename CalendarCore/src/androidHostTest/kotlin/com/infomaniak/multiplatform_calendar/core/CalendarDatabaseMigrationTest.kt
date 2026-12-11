@@ -90,4 +90,53 @@ class CalendarDatabaseMigrationTest : RobolectricTestsBase() {
             context.deleteDatabase(databaseName)
         }
     }
+
+    @Test
+    fun fillsTheEventUidsFromTheirRawIcsAndForgetsTheEtagsOfTheOthersFromVersion5() = runTest {
+        val databaseName = "uids-from-5.db"
+        context.deleteDatabase(databaseName)
+
+        try {
+            val helper = MigrationTestHelper(
+                instrumentation = instrumentation,
+                file = context.getDatabasePath(databaseName),
+                driver = AndroidSQLiteDriver(),
+                databaseClass = CalendarDatabase::class,
+            )
+
+            helper.createDatabase(5).use {
+                it.execSQL("INSERT INTO accounts (id, emails) VALUES (1, '')")
+                it.execSQL(
+                    "INSERT INTO calendars (id, accountId, displayName, isVisible, accessLevel, calendarType, isDefaultCalendar) " +
+                        "VALUES ('calendar', 1, 'Calendar', 1, 'Owner', 'Personal', 0)",
+                )
+                for (eventId in listOf("with-ics", "without-ics")) {
+                    it.execSQL(
+                        "INSERT INTO events (id, calendarId, rDates, exDates, hasRecurrence, etag, isSynced, summary, " +
+                            "classification, attendees, alarms, attachments, dtStart, dtEndEffective, isAllDay) " +
+                            "VALUES ('$eventId', 'calendar', '[]', '[]', 0, 'etag', 1, 'Summary', " +
+                            "'Public', '[]', '[]', '[]', '2026-01-01T10:00', '2026-01-01T11:00', 0)",
+                    )
+                }
+                it.execSQL(
+                    "INSERT INTO event_raw_ics (eventId, rawIcs) " +
+                        "VALUES ('with-ics', 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:event-uid\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n')",
+                )
+            }
+            helper.runMigrationsAndValidate(6).use { connection ->
+                connection.prepare("SELECT id, uid, etag FROM events ORDER BY id").use { statement ->
+                    assertTrue(statement.step())
+                    assertEquals("with-ics", statement.getText(0))
+                    assertEquals("event-uid", statement.getText(1))
+                    assertEquals("etag", statement.getText(2))
+                    assertTrue(statement.step())
+                    assertEquals("without-ics", statement.getText(0))
+                    assertEquals("", statement.getText(1))
+                    assertEquals("", statement.getText(2))
+                }
+            }
+        } finally {
+            context.deleteDatabase(databaseName)
+        }
+    }
 }

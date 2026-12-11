@@ -18,6 +18,7 @@
 package com.infomaniak.multiplatform_calendar.core.data.mapper
 
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventTimingEntity
+import com.infomaniak.multiplatform_calendar.core.data.mapper.timezone.timeZoneOf
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventBounds
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventTiming
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.ZonedWallClock
@@ -35,8 +36,8 @@ internal fun EventTimingEntity.toDomain(
         start = dtStart,
         // dtEndEffective already resolves DTEND/DURATION (and defaults to +1 day for AllDay).
         end = dtEndEffective,
-        startZone = startTimeZone?.let(TimeZone::of),
-        endZone = endTimeZone?.let(TimeZone::of),
+        startZone = startTimeZone?.let(::timeZoneOf),
+        endZone = endTimeZone?.let(::timeZoneOf),
         isAllDay = isAllDay,
     ),
     recurrenceRule = recurrenceRule,

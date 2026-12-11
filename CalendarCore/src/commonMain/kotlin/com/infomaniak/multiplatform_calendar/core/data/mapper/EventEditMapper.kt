@@ -22,6 +22,7 @@ import com.infomaniak.multiplatform_calendar.core.data.local.entity.AttendeeEnti
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventOverrideEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.OrganizerEntity
+import com.infomaniak.multiplatform_calendar.core.data.mapper.timezone.timeZoneOf
 import com.infomaniak.multiplatform_calendar.core.data.remote.model.toRgbHex
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.AlarmListEdit
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Classification
@@ -350,7 +351,7 @@ private fun IcalDateValue.coercedToDtStartForm(reference: EventTiming, target: E
 private fun IcalDateValue.calendarDateTime(): LocalDateTime = when (this) {
     is IcalDateValue.AllDay -> date.atTime(0, 0)
     is IcalDateValue.Floating -> localDateTime
-    is IcalDateValue.Zoned -> instant.toLocalDateTime(TimeZone.of(timeZoneId))
+    is IcalDateValue.Zoned -> instant.toLocalDateTime(timeZoneOf(timeZoneId))
 }
 
 /**

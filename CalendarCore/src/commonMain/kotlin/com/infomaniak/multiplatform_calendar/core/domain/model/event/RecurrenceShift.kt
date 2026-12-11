@@ -17,6 +17,7 @@
  */
 package com.infomaniak.multiplatform_calendar.core.domain.model.event
 
+import com.infomaniak.multiplatform_calendar.core.data.mapper.timezone.timeZoneOf
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.IcalDateValue
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.RecurrenceKey
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRule
@@ -43,7 +44,7 @@ internal fun EventTiming.shiftedBy(delta: Duration): EventTiming =
 internal fun IcalDateValue.shiftedBy(delta: Duration): IcalDateValue = when (this) {
     is IcalDateValue.AllDay -> IcalDateValue.AllDay(date.atTime(0, 0).shiftedBy(delta).date)
     is IcalDateValue.Floating -> IcalDateValue.Floating(localDateTime.shiftedBy(delta))
-    is IcalDateValue.Zoned -> TimeZone.of(timeZoneId).let { zone ->
+    is IcalDateValue.Zoned -> timeZoneOf(timeZoneId).let { zone ->
         IcalDateValue.Zoned(instant.toLocalDateTime(zone).shiftedBy(delta).toInstant(zone), timeZoneId)
     }
 }

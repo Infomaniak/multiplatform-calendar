@@ -109,9 +109,10 @@ public data class EventDaySlice(
  * Expand every event into [EventDaySlice]s over the range `[rangeStart, rangeEnd[` (in [timeZone]),
  * then group them by day and sort each day for direct planning display.
  *
- * Within a day: slices spanning more days first (longest first), then all-day slices, then timed slices
- * by [EventDaySlice.displayStart], with [OccurrenceId.value] as a stable tie-breaker. The map preserves
- * ascending day order; a slice spanning several days ([grouping]) is only under its first day.
+ * Within a day: slices spanning several days first, the events that started earliest then end latest first,
+ * then all-day slices, then timed slices by [EventDaySlice.displayStart], with [OccurrenceId.value] as a stable
+ * tie-breaker. The map preserves ascending day order; a slice spanning several days ([grouping]) is only under
+ * its first day.
  *
  * The visible day span is derived from the range in [timeZone]; a [rangeEnd] landing exactly on
  * midnight is exclusive (it does not reveal the following day).
@@ -213,19 +214,33 @@ private fun EventSummary.lastGroupedDay(day: LocalDate, to: LocalDate, grouping:
     }
 
 /**
- * Sorts slices within a single day: longest span first, then all-day, then timed by start time;
+ * Sorts slices within a single day: slices spanning several days first, then all-day, then timed by start time;
  * [OccurrenceId.value] breaks ties for stability. No `date` key — buckets are already mono-date.
  */
 private val perDayDaySliceComparator = Comparator<EventDaySlice> { left, right ->
-    right.dayCount.compareTo(left.dayCount).takeUnless { it == 0 } ?: comparePerDayDisplayOrder(
-        leftIsAllDay = left.isAllDay,
-        leftDisplayStart = left.displayStart,
-        leftOccurrenceSortId = left.event.occurrenceId.value,
-        rightIsAllDay = right.isAllDay,
-        rightDisplayStart = right.displayStart,
-        rightOccurrenceSortId = right.event.occurrenceId.value,
-    )
+    right.spansSeveralDays.compareTo(left.spansSeveralDays).takeUnless { it == 0 }
+        ?: compareEventSpans(left, right).takeIf { left.spansSeveralDays && it != 0 }
+        ?: comparePerDayDisplayOrder(
+            leftIsAllDay = left.isAllDay,
+            leftDisplayStart = left.displayStart,
+            leftOccurrenceSortId = left.event.occurrenceId.value,
+            rightIsAllDay = right.isAllDay,
+            rightDisplayStart = right.displayStart,
+            rightOccurrenceSortId = right.event.occurrenceId.value,
+        )
 }
+
+private val EventDaySlice.spansSeveralDays: Boolean get() = dayCount > 1
+
+/**
+ * Orders slices sharing a first day by their whole event: the one that started earliest, then the one that ends
+ * latest, first. Unlike [EventDaySlice.dayCount], cut to the observed range, the order doesn't change with it.
+ */
+private fun compareEventSpans(left: EventDaySlice, right: EventDaySlice): Int =
+    right.startPosition.index.compareTo(left.startPosition.index).takeUnless { it == 0 }
+        ?: right.eventDaysFromStart.compareTo(left.eventDaysFromStart)
+
+private val EventDaySlice.eventDaysFromStart: Int get() = startPosition.count - startPosition.index
 
 /**
  * Convert an exclusive end date-time into the last day it actually covers.

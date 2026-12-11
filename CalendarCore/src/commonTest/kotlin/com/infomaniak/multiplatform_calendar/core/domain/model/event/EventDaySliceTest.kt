@@ -442,6 +442,46 @@ class EventDaySliceTest {
         )
     }
 
+    @Test
+    fun groupDaySlicesByDay_withGrouping_putsTheEventStartedEarliestFirst_whateverTheRange() = runTest {
+        val events = listOf(
+            allDay(LocalDate(2026, 1, 6), LocalDate(2026, 1, 11), id = "event://startsInRange"),
+            allDay(LocalDate(2026, 1, 3), LocalDate(2026, 1, 8), id = "event://startedBefore"),
+        )
+
+        val byDay = events.map(Event::toSummary).groupDaySlicesByDay(
+            rangeStart = parisInstant(2026, 1, 6, 0, 0),
+            rangeEnd = parisInstant(2026, 1, 13, 0, 0),
+            timeZone = paris,
+            grouping = MultiDayGrouping.UntimedEvents,
+        )
+
+        assertEquals(
+            listOf("event://startedBefore", "event://startsInRange"),
+            byDay.getValue(LocalDate(2026, 1, 6)).map { it.event.occurrenceId.value },
+        )
+    }
+
+    @Test
+    fun groupDaySlicesByDay_withGrouping_putsTheEventEndingLatestFirst_whenCutToTheSameDays() = runTest {
+        val events = listOf(
+            allDay(LocalDate(2026, 1, 6), LocalDate(2026, 1, 13), id = "event://a"),
+            allDay(LocalDate(2026, 1, 6), LocalDate(2026, 1, 20), id = "event://b"),
+        )
+
+        val byDay = events.map(Event::toSummary).groupDaySlicesByDay(
+            rangeStart = parisInstant(2026, 1, 6, 0, 0),
+            rangeEnd = parisInstant(2026, 1, 9, 0, 0),
+            timeZone = paris,
+            grouping = MultiDayGrouping.UntimedEvents,
+        )
+
+        assertEquals(
+            listOf("event://b", "event://a"),
+            byDay.getValue(LocalDate(2026, 1, 6)).map { it.event.occurrenceId.value },
+        )
+    }
+
     // ---- Cancellation --------------------------------------------------------------------------
 
     @Test

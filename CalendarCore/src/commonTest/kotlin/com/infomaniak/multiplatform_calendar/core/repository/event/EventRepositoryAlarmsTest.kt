@@ -241,8 +241,12 @@ internal class EventRepositoryAlarmsTest : EventRepositoryTestBase() {
             timeZone = TimeZone.UTC,
         ).first()
 
-        assertEquals(10, alarms.size, "the series runs every second throughout the window")
-        assertEquals(from, alarms.first().firesAt, "the occurrence five minutes into the window opens it")
+        assertEquals(10, alarms.size, "the series runs daily throughout the window")
+        assertEquals(
+            LocalDateTime(2026, 6, 1, 23, 55).toInstant(TimeZone.UTC),
+            alarms.first().firesAt,
+            "the first future daily alarm is five minutes before the next occurrence",
+        )
     }
 
     /** An absolute trigger names an instant of its own: the event it hangs off may be nowhere near it. */

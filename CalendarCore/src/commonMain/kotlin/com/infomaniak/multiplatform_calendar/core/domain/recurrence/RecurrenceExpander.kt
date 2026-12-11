@@ -21,18 +21,20 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventTiming
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.movedTo
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.Occurrence
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.recurrenceKeyAt
-import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRule
-import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Daily
-import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Hourly
-import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Minutely
-import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Secondly
-import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Weekly
-import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.isExceededBy
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.startWallClock
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome.Completed
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome.StoppedByConsecutiveEmptyPeriods
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome.StoppedByScannedInstanceCap
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome.TruncatedByOccurrenceCap
+import com.infomaniak.multiplatform_calendar.core.domain.recurrence.RecurrenceExpander.isNonInstance
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Daily
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Hourly
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Minutely
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Secondly
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency.Weekly
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRule
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.forDailyPrecision
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.isExceededBy
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.datetime.LocalDateTime
@@ -81,7 +83,7 @@ internal object RecurrenceExpander {
         inputEnd: Instant,
         defaultZone: TimeZone,
         limits: ExpansionLimits = ExpansionLimits(),
-    ): ExpansionOutcome = forEachInstance(
+    ): ExpansionOutcome = forEachDisplayedInstance(
         master = master,
         rrule = rrule,
         inputStart = inputStart,
@@ -113,6 +115,60 @@ internal object RecurrenceExpander {
         limits: ExpansionLimits = ExpansionLimits(),
         maxEmitted: Int = Int.MAX_VALUE,
         onInstance: (startLocal: LocalDateTime, startInstant: Instant, endLocal: LocalDateTime) -> Unit,
+    ): ExpansionOutcome = walkInstances(
+        master = master,
+        rrule = rrule,
+        inputStart = inputStart,
+        inputEnd = inputEnd,
+        defaultZone = defaultZone,
+        limits = limits,
+        maxEmitted = maxEmitted,
+        onInstance = onInstance,
+        candidatesForPeriod = RecurrenceCandidateSet::startsInPeriod,
+    )
+
+    /** Daily occurrences for calendar display; this never changes the persisted RFC rule. */
+    private suspend fun forEachDisplayedInstance(
+        master: EventTiming,
+        rrule: RecurrenceRule,
+        inputStart: Instant,
+        inputEnd: Instant,
+        defaultZone: TimeZone,
+        limits: ExpansionLimits,
+        maxEmitted: Int,
+        onInstance: (LocalDateTime, Instant, LocalDateTime) -> Unit,
+    ): ExpansionOutcome {
+        val normalized = rrule.forDailyPrecision()
+        // Preserve BYHOUR/BYMINUTE/BYSECOND for BYSETPOS evaluation; they do not
+        // become extra occurrences after daily projection.
+        val displayRule = normalized.copy(
+            byHour = rrule.byHour,
+            byMinute = rrule.byMinute,
+            bySecond = rrule.bySecond,
+        )
+        return walkInstances(
+            master = master,
+            rrule = displayRule,
+            inputStart = inputStart,
+            inputEnd = inputEnd,
+            defaultZone = defaultZone,
+            limits = limits,
+            maxEmitted = maxEmitted,
+            onInstance = onInstance,
+            candidatesForPeriod = RecurrenceCandidateSet::dailyStartsInPeriod,
+        )
+    }
+
+    private suspend fun walkInstances(
+        master: EventTiming,
+        rrule: RecurrenceRule,
+        inputStart: Instant,
+        inputEnd: Instant,
+        defaultZone: TimeZone,
+        limits: ExpansionLimits,
+        maxEmitted: Int,
+        onInstance: (LocalDateTime, Instant, LocalDateTime) -> Unit,
+        candidatesForPeriod: (LocalDateTime, TimeZone, RecurrenceRule, Int) -> List<LocalDateTime>,
     ): ExpansionOutcome {
         val masterTiming = MasterTiming.of(master, defaultZone)
         val dtStart = master.bounds.startWallClock
@@ -126,7 +182,7 @@ internal object RecurrenceExpander {
         while (true) {
             currentCoroutineContext().ensureActive()
 
-            val candidates = candidateStarts(dtStart, masterTiming.startZone, rrule, periodIndex)
+            val candidates = candidateStarts(dtStart, masterTiming.startZone, rrule, periodIndex, candidatesForPeriod)
 
             var countedInPeriod = false
             for (occurrenceStartLocal in candidates) {
@@ -141,7 +197,9 @@ internal object RecurrenceExpander {
                 // whose every wall-clock is a DST gap still terminates on COUNT/UNTIL/window instead of
                 // scanning to the empty-period cap. It becomes the real start once the gap check passes.
                 val occurrenceStartInstant = masterTiming.resolvedStartInstant(occurrenceStartLocal)
-                if (isExpansionComplete(rrule, count, occurrenceStartLocal, occurrenceStartInstant, inputEnd)) return Completed
+                val isExpansionComplete =
+                    isExpansionComplete(rrule, count, occurrenceStartLocal, occurrenceStartInstant, inputEnd)
+                if (isExpansionComplete) return Completed
 
                 // Skip candidates that are not real instances of the set (pre-DTSTART or DST gap), without counting them.
                 if (isNonInstance(masterTiming, occurrenceStartLocal, occurrenceStartInstant, dtStart)) continue
@@ -212,25 +270,21 @@ internal object RecurrenceExpander {
         zone: TimeZone,
         rrule: RecurrenceRule,
         periodIndex: Int,
+        candidatesForPeriod: (LocalDateTime, TimeZone, RecurrenceRule, Int) -> List<LocalDateTime>,
     ): List<LocalDateTime> {
-        val starts = RecurrenceCandidateSet.startsInPeriod(dtStart, zone, rrule, periodIndex)
+        val starts = candidatesForPeriod(dtStart, zone, rrule, periodIndex)
         return if (periodIndex == 0 && dtStart !in starts) (starts + dtStart).sorted() else starts
     }
 
     /**
-     * A lower-bound [periodIndex] to start from, so a dense series beginning long before the window
-     * (e.g. a years-old `FREQ=SECONDLY`) jumps straight to it instead of stepping period-by-period and
-     * scanning billions of pre-window instances.
+     * A lower-bound [periodIndex] to start from, so a dense daily series beginning long before the window
+     * jumps straight to it instead of stepping period-by-period.
      *
      * Only applied without `COUNT` (which must tally every instance from the first) and only for the
      * fixed-length frequencies; `MONTHLY`/`YEARLY` keep few enough periods to walk directly. The result
      * under-shoots by the master span plus one whole period, so no window-overlapping instance is skipped.
      *
-     * Known limitation: [periodIndex] is an `Int`, so the index is clamped to `Int.MAX_VALUE`. A
-     * `FREQ=SECONDLY` series starting more than ~68 years before the window exceeds that range; the
-     * fast-forward saturates and the subsequent `periodIndex++` would overflow. Such a pathological input
-     * is not expanded correctly (the empty-period cap still stops it). Widening the period index to `Long`
-     * throughout (here and in `RecurrenceCandidateSet.startsInPeriod`) would lift the limit.
+     * The index is clamped to `Int.MAX_VALUE` to avoid overflowing the period counter.
      */
     private fun fastForwardIndex(
         dtStart: LocalDateTime,

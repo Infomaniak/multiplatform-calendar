@@ -49,14 +49,14 @@ import kotlin.time.Duration.Companion.seconds
  * [RecurrenceRule]'s `BY*` parts against the master `DTSTART`, per the RFC 5545 §3.3.10 table.
  *
  * A "period" is the `FREQ` unit advanced by `INTERVAL * periodIndex` from `DTSTART` (a day, an
- * aligned week, a month, a year — or a single stepped instant for the sub-daily frequencies). Within
+ * aligned week, a month or a year). Within
  * it every candidate date is enumerated then filtered: `BY*` parts covering a span ≥ the frequency
  * *limit* the set, those covering a span < the frequency *expand* it. Missing lower-order components
  * Missing lower-order components default from `DTSTART` (RFC's "the same as DTSTART" rule) only when
  * no day-level `BY*` is present.
  *
- * Covers every `BY*` part: `BYMONTH`, `BYWEEKNO`, `BYYEARDAY`, `BYMONTHDAY`, `BYDAY` (incl. signed
- * ordinals like `-1FR`), the sub-daily `BYHOUR`/`BYMINUTE`/`BYSECOND`, and `BYSETPOS` (applied last).
+ * Covers the date-level `BY*` parts: `BYMONTH`, `BYWEEKNO`, `BYYEARDAY`, `BYMONTHDAY`,
+ * `BYDAY` (incl. signed ordinals like `-1FR`), and `BYSETPOS` (applied last).
  */
 internal object RecurrenceCandidateSet {
 
@@ -149,6 +149,28 @@ internal object RecurrenceCandidateSet {
         if (rule.byYearDay.isNotEmpty() && !matchesYearDay(date, rule.byYearDay)) return false
         if (rule.byDay.isNotEmpty() && date.dayOfWeek !in rule.byDay.map { it.dayOfWeek }.toSet()) return false
         return true
+    }
+
+    /**
+     * Project selected RFC candidates to dates only AFTER BYSETPOS has been applied.
+     * At most one occurrence per day remains, anchored at the original DTSTART time.
+     */
+    fun dailyStartsInPeriod(
+        dtStart: LocalDateTime,
+        zone: TimeZone,
+        rule: RecurrenceRule,
+        periodIndex: Int,
+    ): List<LocalDateTime> {
+        // Avoid creating a large BYHOUR x BYMINUTE x BYSECOND product when no
+        // positional selection depends on the original times.
+        val candidateRule = if (rule.byOccurrencePosition.isEmpty()) rule.copy(
+            byHour = emptyList(),
+            byMinute = emptyList(),
+            bySecond = emptyList(),
+        ) else rule
+        return startsInPeriod(dtStart, zone, candidateRule, periodIndex)
+            .map { LocalDateTime(it.date, dtStart.time) }
+            .distinct()
     }
 
     private fun datesInPeriod(dtStart: LocalDateTime, rule: RecurrenceRule, step: Int): List<LocalDate> {
@@ -305,4 +327,5 @@ internal object RecurrenceCandidateSet {
     private fun daysInMonth(year: Int, month: Int): Int = YearMonth(year, month).numberOfDays
 
     private fun daysInYear(year: Int): Int = LocalDate(year, 12, 31).dayOfYear
+
 }

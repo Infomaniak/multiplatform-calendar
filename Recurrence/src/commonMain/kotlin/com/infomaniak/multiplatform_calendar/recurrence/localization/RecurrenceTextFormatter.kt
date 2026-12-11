@@ -22,6 +22,7 @@ import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recur
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRule
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceUntil
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.WeekDayNum
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.forDailyPrecision
 import com.infomaniak.multiplatform_calendar.recurrence.extensions.mapCancellable
 import com.infomaniak.multiplatform_calendar.recurrence.resources.Res
 import com.infomaniak.multiplatform_calendar.recurrence.resources.recurrence_at_hour
@@ -145,15 +146,17 @@ internal class RecurrenceTextFormatter(
         rule: RecurrenceRule,
         start: LocalDateTime,
         timeZone: TimeZone?,
+        limitToDaily: Boolean = true,
     ): String {
         currentCoroutineContext().ensureActive()
-        val setPositionShortcut = rule.monthlySetPositionShortcut()
-        val clauses = mutableListOf(formatFrequency(rule))
+        val displayRule = if (limitToDaily) rule.forDailyPrecision() else rule
+        val setPositionShortcut = displayRule.monthlySetPositionShortcut()
+        val clauses = mutableListOf(formatFrequency(displayRule))
 
-        clauses.appendDateClauses(rule, start, setPositionShortcut)
-        clauses.appendTimeClauses(rule)
-        if (setPositionShortcut == null) clauses.appendSetPositionClause(rule)
-        clauses.appendWeekStartAndEndClauses(rule, timeZone)
+        clauses.appendDateClauses(displayRule, start, setPositionShortcut)
+        if (!limitToDaily) clauses.appendTimeClauses(displayRule)
+        if (setPositionShortcut == null) clauses.appendSetPositionClause(displayRule)
+        clauses.appendWeekStartAndEndClauses(displayRule, timeZone)
 
         return joinClauses(clauses)
     }

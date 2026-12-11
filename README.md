@@ -148,6 +148,9 @@ app provides `NetworkSettings` to its graph), and is **not** exported. Like `:Ac
 `com.infomaniak.multiplatform_core.*` package root and has no DI, so it can move to a shared KMP core. Apple consumers pass the
 user agent through the Core-owned `NetworkClientSettings` of `CalendarSettings`; the managers' public constructors take a plain `userAgent`.
 
+`:TimeZones` is an `implementation` dependency of CalendarCore and is **not** exported. Resolve time zones by id with
+`timeZoneOf` rather than `TimeZone.of`, which re-reads the time-zone database on each call on Apple.
+
 `:AppEnvironment` is an `api` dependency of CalendarCore, Contacts, Meet, BookableResources and Organisations, and is exported
 (`AppEnvironment`, `InfomaniakService`). Like `:Account`, it uses the `com.infomaniak.multiplatform_core.*` package root and has no DI.
 

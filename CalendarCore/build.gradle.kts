@@ -71,6 +71,7 @@ kotlin {
             api(project(":Organisations"))
             api(project(":Recurrence"))
             implementation(project(":CalendarResources"))
+            implementation(project(":TimeZones"))
             implementation(kmpCalendar.androidx.room.runtime)
             implementation(kmpCalendar.androidx.sqlite.bundled)
             implementation(kmpCalendar.kotlinx.serialization)

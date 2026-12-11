@@ -69,4 +69,5 @@ include(
     ":BookableResources",
     ":Organisations",
     ":Network",
+    ":TimeZones",
 )

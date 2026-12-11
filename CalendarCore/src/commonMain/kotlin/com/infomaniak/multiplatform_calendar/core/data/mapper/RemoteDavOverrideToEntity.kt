@@ -31,6 +31,7 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavE
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavEventOverride
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteIcalDateValueType
 import com.infomaniak.multiplatform_core.crashreport.CrashReport
+import com.infomaniak.multiplatform_core.timezones.timeZoneOf
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
@@ -97,7 +98,7 @@ private fun RemoteDavEventOverride.resolveOriginalPosition(
     val isDateValued = recurrenceIdValueType == RemoteIcalDateValueType.Date || isICalDateOnly(recurrenceId)
     if (isDateValued != masterTiming.isAllDay) throw CaldavParsingException("RECURRENCE-ID form differs from DTSTART's")
 
-    val masterZone = masterTiming.startTimeZone?.let(TimeZone::of)
+    val masterZone = masterTiming.startTimeZone?.let(::timeZoneOf)
     // A bare ID inherits the master's zone: non-conformant too, but its intent stays unambiguous.
     val recurrenceIdZone = resolveTimeZone(
         isAllDay = isDateValued,

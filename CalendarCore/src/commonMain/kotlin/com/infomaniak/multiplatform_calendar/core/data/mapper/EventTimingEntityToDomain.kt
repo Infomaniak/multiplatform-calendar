@@ -23,6 +23,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventTiming
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.ZonedWallClock
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.IcalDateValue
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRule
+import com.infomaniak.multiplatform_core.timezones.timeZoneOf
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 
@@ -35,8 +36,8 @@ internal fun EventTimingEntity.toDomain(
         start = dtStart,
         // dtEndEffective already resolves DTEND/DURATION (and defaults to +1 day for AllDay).
         end = dtEndEffective,
-        startZone = startTimeZone?.let(TimeZone::of),
-        endZone = endTimeZone?.let(TimeZone::of),
+        startZone = startTimeZone?.let(::timeZoneOf),
+        endZone = endTimeZone?.let(::timeZoneOf),
         isAllDay = isAllDay,
     ),
     recurrenceRule = recurrenceRule,

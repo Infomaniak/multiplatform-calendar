@@ -61,6 +61,7 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecu
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceChange.Unchanged
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceId
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteVTimeZone
+import com.infomaniak.multiplatform_core.timezones.timeZoneOf
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
@@ -350,7 +351,7 @@ private fun IcalDateValue.coercedToDtStartForm(reference: EventTiming, target: E
 private fun IcalDateValue.calendarDateTime(): LocalDateTime = when (this) {
     is IcalDateValue.AllDay -> date.atTime(0, 0)
     is IcalDateValue.Floating -> localDateTime
-    is IcalDateValue.Zoned -> instant.toLocalDateTime(TimeZone.of(timeZoneId))
+    is IcalDateValue.Zoned -> instant.toLocalDateTime(timeZoneOf(timeZoneId))
 }
 
 /**

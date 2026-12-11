@@ -82,6 +82,11 @@ public class OrganisationsManager internal constructor(
     public suspend fun getOrganisation(accountId: AccountId, id: OrganisationId): Organisation? =
         organisationsCaller { repository.getOrganisation(accountId, id) }
 
+    /** Reads the local organisations only. */
+    @Throws(OrganisationsException::class, CancellationException::class)
+    public suspend fun getCustomBrands(accountId: AccountId): List<String> =
+        organisationsCaller { repository.getCustomBrands(accountId) }
+
     /** Reads the local organisations only, sorted by name. */
     public fun observeOrganisations(accountId: AccountId): Flow<List<Organisation>> =
         organisationsCaller.flow(repository.observeOrganisations(accountId))

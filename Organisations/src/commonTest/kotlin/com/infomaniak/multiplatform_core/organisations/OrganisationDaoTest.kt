@@ -68,9 +68,23 @@ class OrganisationDaoTest : RobolectricTestsBase() {
         assertEquals(listOf(alpha, zeta), dao.observeOrganisations(ACCOUNT_ID).first())
     }
 
+    @Test
+    fun customBrandsOfAnAccountAreRead() = runTest {
+        dao.upsertOrganisations(
+            listOf(
+                organisation(id = ORGANISATION_ID, customBrand = "brand.ch"),
+                organisation(id = OTHER_ORGANISATION_ID),
+                organisation(accountId = OTHER_ACCOUNT_ID, customBrand = "other.ch"),
+            ),
+        )
+
+        assertEquals(listOf("brand.ch"), dao.getCustomBrands(ACCOUNT_ID))
+    }
+
     private fun organisation(
         id: OrganisationId = ORGANISATION_ID,
         name: String = "Team App",
         accountId: AccountId = ACCOUNT_ID,
-    ) = OrganisationEntity(accountId = accountId, id = id, name = name)
+        customBrand: String? = null,
+    ) = OrganisationEntity(accountId = accountId, id = id, name = name, customBrand = customBrand)
 }

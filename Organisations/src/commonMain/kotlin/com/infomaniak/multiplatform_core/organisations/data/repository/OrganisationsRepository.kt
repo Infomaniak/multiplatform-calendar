@@ -73,6 +73,8 @@ internal class OrganisationsRepository(
     suspend fun getOrganisation(accountId: AccountId, id: OrganisationId): Organisation? =
         dao.getOrganisation(accountId, id)?.toOrganisation()
 
+    suspend fun getCustomBrands(accountId: AccountId): List<String> = dao.getCustomBrands(accountId)
+
     fun observeOrganisations(accountId: AccountId): Flow<List<Organisation>> =
         dao.observeOrganisations(accountId).map { entities -> entities.map { it.toOrganisation() } }
 

@@ -19,6 +19,7 @@ package com.infomaniak.multiplatform_calendar.core.data.repository.utils
 
 import com.infomaniak.multiplatform_calendar.core.data.local.projection.EventDotColorInRange
 import com.infomaniak.multiplatform_calendar.core.data.mapper.eventBounds
+import com.infomaniak.multiplatform_calendar.core.data.mapper.timezone.timeZoneOf
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.DotColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventStatus
@@ -79,7 +80,6 @@ internal suspend fun List<EventDotColorInRange>.foldToDailyDotColors(
     }
 
     val dotOrderByDay: DotOrderByDay = LinkedHashMap()
-    val zoneCache = HashMap<String, TimeZone>()
     val occurrences = ArrayList<Occurrence>() // Reused buffer for recurring expansion
     val visibleDays = fromDay..toDay
 
@@ -87,7 +87,7 @@ internal suspend fun List<EventDotColorInRange>.foldToDailyDotColors(
         currentCoroutineContext().ensureActive()
 
         val dotColor = DotColor.of(row.calendarId, row.eventColorArgb, row.calendarColorArgb)
-        val timing = row.toTiming(zoneCache)
+        val timing = row.toTiming()
 
         occurrences.clear()
         val hasRecurringExpansion = timing.expandRecurrenceOccurrencesInWindow(
@@ -109,7 +109,6 @@ internal suspend fun List<EventDotColorInRange>.foldToDailyDotColors(
         dotOrderByDay.recordOverriddenInstances(
             row = row,
             seriesEnd = SeriesEndFilter.of(timing, timeZone),
-            zoneCache = zoneCache,
             visibleDays = visibleDays,
             rangeStart = rangeStart,
             rangeEnd = rangeEnd,
@@ -121,21 +120,18 @@ internal suspend fun List<EventDotColorInRange>.foldToDailyDotColors(
     return dotOrderByDay.toDotColorsByDay()
 }
 
-/** The [EventTiming] this row describes, resolving its zone ids through [zoneCache]. */
-private fun EventDotColorInRange.toTiming(zoneCache: MutableMap<String, TimeZone>) = EventTiming(
+private fun EventDotColorInRange.toTiming() = EventTiming(
     bounds = eventBounds(
         start = dtStart,
         end = dtEndEffective,
-        startZone = startZoneId?.let { zoneCache.zoneOf(it) },
-        endZone = endZoneId?.let { zoneCache.zoneOf(it) },
+        startZone = startZoneId?.let(::timeZoneOf),
+        endZone = endZoneId?.let(::timeZoneOf),
         isAllDay = isAllDay,
     ),
     recurrenceRule = rrule,
     rDates = rDates,
     exDates = exDates,
 )
-
-private fun MutableMap<String, TimeZone>.zoneOf(id: String): TimeZone = getOrPut(id) { TimeZone.of(id) }
 
 /** Record a non-recurring event, whose single span is [timing] itself. */
 private fun DotOrderByDay.recordPlainEvent(
@@ -192,7 +188,6 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
 private suspend fun DotOrderByDay.recordOverriddenInstances(
     row: EventDotColorInRange,
     seriesEnd: SeriesEndFilter?,
-    zoneCache: MutableMap<String, TimeZone>,
     visibleDays: ClosedRange<LocalDate>,
     rangeStart: Instant,
     rangeEnd: Instant,
@@ -210,8 +205,8 @@ private suspend fun DotOrderByDay.recordOverriddenInstances(
         val bounds = eventBounds(
             start = override.dtStart,
             end = override.dtEndEffective,
-            startZone = override.startTimeZone?.let { zoneCache.zoneOf(it) },
-            endZone = override.endTimeZone?.let { zoneCache.zoneOf(it) },
+            startZone = override.startTimeZone?.let(::timeZoneOf),
+            endZone = override.endTimeZone?.let(::timeZoneOf),
             isAllDay = override.isAllDay,
         )
         val start = bounds.startIn(timeZone)

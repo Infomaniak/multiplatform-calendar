@@ -229,7 +229,7 @@ fn parse_infomaniak_attachments(
         .collect()
 }
 
-fn raw_prop<'a>(
+pub(crate) fn raw_prop<'a>(
     component: &'a parser::Component<'a>,
     name: &str,
 ) -> Option<&'a parser::Property<'a>> {

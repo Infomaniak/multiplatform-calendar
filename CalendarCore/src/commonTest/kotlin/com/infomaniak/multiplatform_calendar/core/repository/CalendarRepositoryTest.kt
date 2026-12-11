@@ -841,6 +841,7 @@ class CalendarRepositoryTest : RobolectricTestsBase() {
         override suspend fun updateCalendar(credentials: DavAccount, calendarUrl: String, edit: RemoteCalendarEdit) = Unit
         override suspend fun patchEventIcs(icsData: String, edit: RemoteEventEdit) = error("not used")
         override suspend fun buildEventIcs(edit: RemoteEventEdit, seed: RemoteVeventSeed?) = error("not used")
+        override suspend fun splitIcs(icsData: String) = error("not used")
         override suspend fun upsertOverrideIcs(
             icsData: String,
             recurrenceId: RemoteRecurrenceId,

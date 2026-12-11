@@ -52,13 +52,16 @@ internal val OTHER_ACCOUNT_ID = AccountId(43L)
 internal val ORGANISATION_ID = OrganisationId(678415L)
 internal val OTHER_ORGANISATION_ID = OrganisationId(678650L)
 
+internal const val CUSTOM_BRAND = "infk-preprod-custom-brand.ch"
+
 internal fun organisationJson(
     id: OrganisationId = ORGANISATION_ID,
     name: String = "Team App",
+    customBrand: String? = null,
 ): String = """
     {
       "id": ${id.value},
-      "name": "$name",
+      "name": "$name",${customBrand?.let { "\n      \"custom_brand\": \"$it\"," }.orEmpty()}
       "legal_entity_type": "association",
       "created_at": 1657576800,
       "support_level": 1,

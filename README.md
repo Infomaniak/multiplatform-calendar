@@ -35,8 +35,8 @@ multiplatform-calendar/
 │   ├── src/appleTargetMain/         # Added to each Apple target, reaches the Room-generated contacts DAO
 │   └── build.gradle.kts             # Contacts module build (Room, Ktor, publish)
 ├── Meet/                            # Standalone KMP module generating kMeet video-conference room URLs
-│   ├── src/commonMain/              # MeetManager, Ktor remote source
-│   └── build.gradle.kts             # Meet module build (Ktor, publish)
+│   ├── src/commonMain/              # MeetManager
+│   └── build.gradle.kts             # Meet module build (publish)
 ├── BookableResources/               # Standalone KMP module for the Infomaniak bookable meeting rooms
 │   ├── src/commonMain/              # BookableResourcesManager, sync, availability, busy periods, Room tables, Ktor remote source
 │   └── build.gradle.kts             # BookableResources module build (Room, Ktor, publish)
@@ -62,7 +62,7 @@ multiplatform-calendar/
 
 | Module               | Purpose                                                                                       |
 |----------------------|-----------------------------------------------------------------------------------------------|
-| **Account**          | Shared identity types (`AccountId`, `AccessToken`) and `InMemoryAccountTokens`, used by CalendarCore, Contacts, Meet, BookableResources and Organisations |
+| **Account**          | Shared identity types (`AccountId`, `AccessToken`) and `InMemoryAccountTokens`, used by CalendarCore, Contacts, BookableResources and Organisations |
 | **CalendarCore**     | Public API: domain models, Room database, DAOs, repositories, managers, Apple `CalendarSDK`   |
 | **CalendarKmpDav**   | Internal bridge: Rust/UniFFI CalDAV bridge, remote CalDAV models/client, `CaldavClientModule` |
 | **CalendarResources** | Compose Multiplatform strings and plurals used by CalendarCore localization (color names, kMeet block) |
@@ -132,7 +132,7 @@ DI (see the DI note below); no `:CalendarKmpDav` data type is exposed.
 `:Account` and `:Contacts` are `api` dependencies of CalendarCore and **are exported**: `AccountId`, `AccessToken`,
 `ContactsManager` and its types (`Contact`, …) are part of the public Swift API. `:Account` and `:Contacts` use the
 generic `com.infomaniak.multiplatform_core.*` package root, as they are meant to move to a shared KMP core.
-`:Meet` and `:BookableResources` are exported the same way (`MeetException`, `BookableResourcesManager` and their types) but, being
+`:Meet` and `:BookableResources` are exported the same way (`MeetManager`, `BookableResourcesManager` and their types) but, being
 specific to the calendar, use the `com.infomaniak.multiplatform_calendar.meet` and `…bookable_resources` packages.
 `:Organisations` is exported too (`OrganisationsManager` and its types), under `com.infomaniak.multiplatform_core.organisations`.
 Consumers do not reach the bookable resources and organisations managers, though: CalendarCore exposes calendar-level facades
@@ -140,7 +140,7 @@ instead (`CalendarBookableResourcesManager`, `CalendarOrganisationsManager`), wh
 `EventTiming`) and derive the account and the raw values (RRULE, …) themselves.
 `:CrashReport` is exported too (`CrashReport`, `CrashReportLevel`, `BreadcrumbType`), under `com.infomaniak.multiplatform_core.crashreport`.
 
-`:Network` is an `implementation` dependency of CalendarCore, Contacts, Meet, BookableResources and Organisations, and is **not** exported. Like `:Account`, it uses the
+`:Network` is an `implementation` dependency of CalendarCore, Contacts, BookableResources and Organisations, and is **not** exported. Like `:Account`, it uses the
 `com.infomaniak.multiplatform_core.*` package root and has no DI, so it can move to a shared KMP core.
 
 `:AppEnvironment` is an `api` dependency of CalendarCore, Contacts, Meet, BookableResources and Organisations, and is exported
@@ -151,7 +151,7 @@ instead (`CalendarBookableResourcesManager`, `CalendarOrganisationsManager`), wh
 `AppEnvironment` (`Prod`, `Preprod` or `Custom(domain, hostOverrides)`) selects the Infomaniak servers. It is required:
 the host app provides it to the graph, which passes it to every manager. Each module reaches its `InfomaniakService` at
 `AppEnvironment.hostOf(service)`, by default a subdomain of `AppEnvironment.domain`: `api.` (CalendarCore, Organisations),
-`calendar.` (Meet, BookableResources), `mail.` (Contacts and their avatars) and `sync.` (CalDAV). `Custom` defaults to the
+`calendar.` (BookableResources), `kmeet.` (Meet), `mail.` (Contacts and their avatars) and `sync.` (CalDAV). `Custom` defaults to the
 preprod domain, and its `hostOverrides` send some services elsewhere, e.g. CalDAV to a backend merge request deployment.
 
 CalendarCore's `CalendarDatabase` hosts the tables of every module. Contacts, BookableResources and Organisations only declare their entities and
@@ -217,8 +217,8 @@ Two rough edges are worth knowing about, both coming from upstream rather than f
   and owned by its CalendarCore facade (`CalendarBookableResourcesManager`, `CalendarOrganisationsManager`), so the app cannot
   inject them. Their tables live in `CalendarDatabase`; `AccountManager` initializes / removes the account in them too, and
   `CalendarManager.syncEvents` also syncs the organisations and the bookable resources. `:Meet` is
-  wired by Core (`MeetModule`) and has no table; `AccountManager` initializes / removes the account in `MeetManager` too.
-  `MeetManager`'s functions are `@HostManagedMeetApi` and hidden from Swift: consumers go through `CalendarManager.generateMeetRoom`.
+  wired by Core (`MeetModule`) and has no table nor account.
+  `MeetManager.generateRoomUrl` is `@HostManagedMeetApi` and hidden from Swift: consumers go through `CalendarManager.generateMeetRoom`.
 - **HTTP clients**: Core's `HttpClientsModule` provides one `HttpClient` per API, each behind the `@HttpClientFor(Api.X)`
   qualifier (`Api` lists the APIs, hidden from Swift). Each module keeps its client configuration in its public
   `create*HttpClient` factory, hidden from Swift, which `HttpClientsModule` calls. Core builds each module's manager with its client through the module's `create*Manager`
@@ -255,15 +255,17 @@ Editing a room keeps the `LOCATION` text; editing a place drops the room.
 
 ### Organisations
 
-`OrganisationsManager` reads `GET /1/accounts` on `api.<domain>` and keeps every organisation, whatever its access.
+`OrganisationsManager` reads `GET /1/accounts?with=custom_brand` on `api.<domain>` and keeps every organisation, whatever its access,
+with its `customBrand` domain if it has one (a blank or malformed one is dropped).
 `sync` replaces the local organisations of each account; `getOrganisation(accountId, id)` reads them locally only.
 `CalendarOrganisationsManager.getOrganisation(calendarId)` gives the organisation of a calendar.
 
 ### kMeet
 
-`CalendarManager.generateMeetRoom(calendarId)` creates a new kMeet room on each call, for the account of that calendar:
-`MeetManager` calls `GET /api/pim/calendar/meet-room` on `calendar.<domain>`; failures are thrown as
-`CalendarSdkException`, with the `MeetException` as `cause`. The returned `MeetRoom` goes in `EventEditData.meetRoom`: saving the edit writes the `X-INFOMANIAK-MEET-ROOM-URL` property
+`CalendarManager.generateMeetRoom(calendarId)` gives a new kMeet room on each call, without any network call:
+`MeetManager` builds `https://kmeet.<domain>/<room>`, the room named like kMeet's own (`abcd-efgh-ijkl-mnop`, random).
+When the calendar's organisation has a `customBrand`, the room is on `kmeet.<customBrand>`, prefixed like kMeet does with
+that host, base64 then url encoded (`kmeet.<customBrand>/<prefix>-<room>`). The returned `MeetRoom` goes in `EventEditData.meetRoom`: saving the edit writes the `X-INFOMANIAK-MEET-ROOM-URL` property
 of the CalDAV event, and `null` removes it. Like the web, the room also gets a localized block (`CalendarResources`) in
 `DESCRIPTION`, between the `/*---…---*/` markers the edit already hides: saving a new room appends its block in place of
 the previous room's, and removing the room removes it.

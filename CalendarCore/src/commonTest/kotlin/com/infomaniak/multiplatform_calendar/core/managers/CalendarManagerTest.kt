@@ -19,12 +19,14 @@ package com.infomaniak.multiplatform_calendar.core.managers
 
 import com.infomaniak.multiplatform_calendar.core.RobolectricTestsBase
 import com.infomaniak.multiplatform_calendar.core.data.local.CalendarDatabase
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.CalendarEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.getCalendarDatabase
 import com.infomaniak.multiplatform_calendar.core.data.remote.AuthDataSource
 import com.infomaniak.multiplatform_calendar.core.localization.meetRoomDescriptionBlock
 import com.infomaniak.multiplatform_calendar.core.data.repository.AccountRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.CalendarRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.EventRepository
+import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.managers.utils.SdkCaller
 import com.infomaniak.multiplatform_calendar.core.repository.event.FakeBookableResourceLookup
 import com.infomaniak.multiplatform_calendar.core.repository.event.FakeCaldavClient
@@ -40,6 +42,8 @@ import com.infomaniak.multiplatform_calendar.meet.MeetManager
 import com.infomaniak.multiplatform_core.account.domain.model.AccountId
 import com.infomaniak.multiplatform_core.appenvironment.AppEnvironment
 import com.infomaniak.multiplatform_core.crashreport.NoOpCrashReport
+import com.infomaniak.multiplatform_core.organisations.data.local.entity.OrganisationEntity
+import com.infomaniak.multiplatform_core.organisations.domain.model.OrganisationId
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import kotlinx.coroutines.CompletableDeferred
@@ -51,6 +55,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class CalendarManagerTest : RobolectricTestsBase() {
 
@@ -144,6 +149,55 @@ class CalendarManagerTest : RobolectricTestsBase() {
         assertEquals(meetRoomDescriptionBlock(url), meetRoom.descriptionBlock)
     }
 
+    @Test
+    fun generateMeetRoom_onTheCustomBrandOfTheCalendarOrganisation() = runTest {
+        val manager = managerWithCalendar(
+            organisationId = ORGANISATION_ID,
+            organisation = OrganisationEntity(accountId = ACCOUNT_ID, id = ORGANISATION_ID, name = "Group", customBrand = "infomaniakgroup.com"),
+        )
+
+        val meetRoom = manager.generateMeetRoom(CALENDAR_ID)
+
+        assertTrue(meetRoom.url.startsWith("https://kmeet.infomaniakgroup.com/"), meetRoom.url)
+    }
+
+    @Test
+    fun generateMeetRoom_onTheMainHostWithoutOrganisation() = runTest {
+        val manager = managerWithCalendar(organisationId = null, organisation = null)
+
+        assertTrue(manager.generateMeetRoom(CALENDAR_ID).url.startsWith(MAIN_MEET_URL))
+    }
+
+    @Test
+    fun generateMeetRoom_onTheMainHostWhenTheOrganisationIsNotStored() = runTest {
+        val manager = managerWithCalendar(organisationId = ORGANISATION_ID, organisation = null)
+
+        assertTrue(manager.generateMeetRoom(CALENDAR_ID).url.startsWith(MAIN_MEET_URL))
+    }
+
+    @Test
+    fun generateMeetRoom_onTheMainHostWhenTheOrganisationHasNoCustomBrand() = runTest {
+        val manager = managerWithCalendar(
+            organisationId = ORGANISATION_ID,
+            organisation = OrganisationEntity(accountId = ACCOUNT_ID, id = ORGANISATION_ID, name = "Group", customBrand = null),
+        )
+
+        assertTrue(manager.generateMeetRoom(CALENDAR_ID).url.startsWith(MAIN_MEET_URL))
+    }
+
+    private suspend fun managerWithCalendar(organisationId: OrganisationId?, organisation: OrganisationEntity?): CalendarManager {
+        val accountRepository = createAccountRepository()
+        accountRepository.storeCredentials(
+            accountId = ACCOUNT_ID,
+            credentials = DavAccount(baseUrl = "https://dav.example", username = "user", password = "secret"),
+        )
+        database.calendarDao().insert(
+            CalendarEntity(id = CALENDAR_ID, accountId = ACCOUNT_ID, displayName = "Brand", color = null, organisationId = organisationId),
+        )
+        organisation?.let { database.organisationDao().upsertOrganisations(listOf(it)) }
+        return createManager(FakeCaldavClient(), accountRepository)
+    }
+
     private fun createManager(
         remote: CalendarSyncRemoteSource,
         accountRepository: AccountRepository = createAccountRepository(),
@@ -169,7 +223,7 @@ class CalendarManagerTest : RobolectricTestsBase() {
             accountRepository = accountRepository,
             calendarRepository = calendarRepository,
             eventRepository = eventRepository,
-            meetManager = MeetManager(appEnvironment = AppEnvironment.Prod, crashReport = NoOpCrashReport),
+            meetManager = MeetManager(AppEnvironment.Prod),
             calendarBookableResourcesManager = CalendarBookableResourcesManager(
                 calendarRepository = calendarRepository,
                 database = database,
@@ -246,5 +300,12 @@ class CalendarManagerTest : RobolectricTestsBase() {
             syncCollectionCalls += 1
             return RemoteEventSyncDelta(syncToken = syncToken, items = emptyList())
         }
+    }
+
+    private companion object {
+        val ACCOUNT_ID = AccountId(44)
+        val CALENDAR_ID = CalendarId("https://dav.example/calendars/brand/")
+        val ORGANISATION_ID = OrganisationId(28)
+        const val MAIN_MEET_URL = "https://kmeet.infomaniak.com/"
     }
 }

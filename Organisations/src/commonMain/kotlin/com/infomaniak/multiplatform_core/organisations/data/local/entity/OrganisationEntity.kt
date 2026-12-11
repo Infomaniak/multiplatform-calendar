@@ -30,4 +30,5 @@ public data class OrganisationEntity(
     public val accountId: AccountId,
     public val id: OrganisationId,
     public val name: String,
+    public val customBrand: String? = null,
 )

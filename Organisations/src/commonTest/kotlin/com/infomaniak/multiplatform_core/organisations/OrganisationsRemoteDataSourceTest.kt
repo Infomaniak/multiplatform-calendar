@@ -42,6 +42,16 @@ class OrganisationsRemoteDataSourceTest {
     }
 
     @Test
+    fun customBrandIsRequestedAndDecoded() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val dataSource = dataSource { requests.add(it); respondJson(success("[${organisationJson(customBrand = CUSTOM_BRAND)}]")) }
+
+        val expected = ApiOrganisation(id = ORGANISATION_ID.value, name = "Team App", customBrand = CUSTOM_BRAND)
+        assertEquals(listOf(expected), dataSource.getOrganisations(token))
+        assertEquals("custom_brand", requests.single().url.parameters["with"])
+    }
+
+    @Test
     fun serverErrorThrowsApiError() = runTest {
         val dataSource = dataSource { respondJson("", HttpStatusCode.InternalServerError) }
 

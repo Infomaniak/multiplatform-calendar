@@ -52,7 +52,7 @@ import com.infomaniak.multiplatform_core.organisations.data.local.entity.Organis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 
-internal const val CALENDAR_DATABASE_VERSION = 4
+internal const val CALENDAR_DATABASE_VERSION = 5
 
 internal expect class DatabaseProvider {
     fun getRoomDatabaseBuilder(inMemory: Boolean): RoomDatabase.Builder<CalendarDatabase>
@@ -90,6 +90,7 @@ internal fun DatabaseProvider.getCalendarDatabase(
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4, spec = ResyncContactsMigrationSpec::class),
+        AutoMigration(from = 4, to = 5),
     ],
 )
 @ColumnTypeConverters(CalendarTypeConverters::class)

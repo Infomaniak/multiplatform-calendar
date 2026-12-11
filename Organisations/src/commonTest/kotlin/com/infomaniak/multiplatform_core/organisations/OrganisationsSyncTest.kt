@@ -52,12 +52,32 @@ class OrganisationsSyncTest : RobolectricTestsBase() {
 
     @Test
     fun getOrganisationMapsEveryField() = runTest {
-        val manager = testManager { respondJson(success("[${organisationJson()}]")) }
+        val manager = testManager { respondJson(success("[${organisationJson(customBrand = CUSTOM_BRAND)}]")) }
 
         manager.sync(setOf(ACCOUNT_ID))
 
-        val expected = Organisation(id = ORGANISATION_ID, name = "Team App")
+        val expected = Organisation(id = ORGANISATION_ID, name = "Team App", customBrand = CUSTOM_BRAND)
         assertEquals(expected, manager.getOrganisation(ACCOUNT_ID, ORGANISATION_ID))
+    }
+
+    @Test
+    fun malformedCustomBrandIsDropped() = runTest {
+        listOf("", "  ", "not a domain", "localhost", "-brand.ch", "brand.ch/path").forEach { customBrand ->
+            val manager = testManager { respondJson(success("[${organisationJson(customBrand = customBrand)}]")) }
+
+            manager.sync(setOf(ACCOUNT_ID))
+
+            assertNull(manager.getOrganisation(ACCOUNT_ID, ORGANISATION_ID)?.customBrand, customBrand)
+        }
+    }
+
+    @Test
+    fun customBrandIsTrimmed() = runTest {
+        val manager = testManager { respondJson(success("[${organisationJson(customBrand = " $CUSTOM_BRAND ")}]")) }
+
+        manager.sync(setOf(ACCOUNT_ID))
+
+        assertEquals(CUSTOM_BRAND, manager.getOrganisation(ACCOUNT_ID, ORGANISATION_ID)?.customBrand)
     }
 
     @Test

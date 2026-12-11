@@ -25,4 +25,6 @@ public data class Organisation(
     @HiddenFromObjC
     val id: OrganisationId,
     val name: String,
+    /** Replaces `infomaniak.com` in the organisation's links, e.g. `kmeet.<customBrand>`. */
+    val customBrand: String? = null,
 )

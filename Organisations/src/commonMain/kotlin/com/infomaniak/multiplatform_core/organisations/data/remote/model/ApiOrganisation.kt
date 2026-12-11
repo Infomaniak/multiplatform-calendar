@@ -23,4 +23,5 @@ import kotlinx.serialization.Serializable
 internal data class ApiOrganisation(
     val id: Long,
     val name: String,
+    val customBrand: String? = null,
 )

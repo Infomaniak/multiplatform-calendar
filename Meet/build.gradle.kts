@@ -21,7 +21,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(kmpCalendar.plugins.android.kmp.library)
     alias(kmpCalendar.plugins.kotlin.multiplatform)
-    alias(kmpCalendar.plugins.kotlin.serialization)
     alias(kmpCalendar.plugins.publish)
 }
 
@@ -50,19 +49,11 @@ kotlin {
         }
 
         commonMain.dependencies {
-            api(project(":Account"))
             api(project(":AppEnvironment"))
-            api(project(":CrashReport"))
-            implementation(kmpCalendar.kotlinx.coroutines.core)
-            implementation(project(":Network"))
-            implementation(kmpCalendar.kotlinx.serialization)
-            implementation(kmpCalendar.bundles.ktor)
         }
 
         commonTest.dependencies {
             implementation(kotlin("test"))
-            implementation(kmpCalendar.kotlinx.coroutines.test)
-            implementation(kmpCalendar.ktor.client.mock)
         }
     }
 

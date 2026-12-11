@@ -22,8 +22,6 @@ import com.infomaniak.multiplatform_calendar.core.data.repository.AccountReposit
 import com.infomaniak.multiplatform_calendar.core.domain.model.account.DavCredentials
 import com.infomaniak.multiplatform_calendar.core.domain.model.exceptions.CalendarSdkException
 import com.infomaniak.multiplatform_calendar.core.managers.utils.SdkCaller
-import com.infomaniak.multiplatform_calendar.meet.HostManagedMeetApi
-import com.infomaniak.multiplatform_calendar.meet.MeetManager
 import com.infomaniak.multiplatform_core.account.domain.model.AccessToken
 import com.infomaniak.multiplatform_core.account.domain.model.AccountId
 import com.infomaniak.multiplatform_core.appenvironment.AppEnvironment
@@ -38,23 +36,22 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
-@OptIn(HostManagedContactsApi::class, HostManagedMeetApi::class)
+@OptIn(HostManagedContactsApi::class)
 @SingleIn(AppScope::class)
 @Inject
 public class AccountManager internal constructor(
     private val accountRepository: AccountRepository,
     private val contactsManager: ContactsManager,
-    private val meetManager: MeetManager,
     private val calendarBookableResourcesManager: CalendarBookableResourcesManager,
     private val calendarOrganisationsManager: CalendarOrganisationsManager,
     private val sdkCaller: SdkCaller,
     private val appEnvironment: AppEnvironment,
 ) {
 
-    /** Makes each [initAccount] / [removeAccount] update the calendar, the contacts, kMeet, the bookable resources and the organisations as a single step. */
+    /** Makes each [initAccount] / [removeAccount] update the calendar, the contacts, the bookable resources and the organisations as a single step. */
     private val accountLifecycleMutex = Mutex()
 
-    /** Registers [accountId] for the calendar, the contacts, kMeet, the bookable resources and the organisations. Call it at startup and on login. */
+    /** Registers [accountId] for the calendar, the contacts, the bookable resources and the organisations. Call it at startup and on login. */
     @Throws(CalendarSdkException::class, CancellationException::class)
     public suspend fun initAccount(
         accountId: AccountId,
@@ -65,7 +62,6 @@ public class AccountManager internal constructor(
             accountLifecycleMutex.withLock {
                 accountRepository.storeCredentials(accountId, credentials.toRemote(appEnvironment))
                 contactsManager.initAccount(accountId, accessToken)
-                meetManager.initAccount(accountId, accessToken)
                 calendarBookableResourcesManager.bookableResourcesManager.initAccount(accountId, accessToken)
                 calendarOrganisationsManager.organisationsManager.initAccount(accountId, accessToken)
             }
@@ -78,7 +74,6 @@ public class AccountManager internal constructor(
             accountLifecycleMutex.withLock {
                 accountRepository.removeCredentials(accountId)
                 contactsManager.removeAccount(accountId)
-                meetManager.removeAccount(accountId)
                 calendarBookableResourcesManager.bookableResourcesManager.removeAccount(accountId)
                 calendarOrganisationsManager.organisationsManager.removeAccount(accountId)
             }

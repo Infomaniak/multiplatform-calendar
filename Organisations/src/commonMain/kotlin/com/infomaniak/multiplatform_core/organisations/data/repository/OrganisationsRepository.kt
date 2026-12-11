@@ -100,7 +100,13 @@ internal class OrganisationsRepository(
     }
 }
 
-private fun ApiOrganisation.toEntity(accountId: AccountId): OrganisationEntity =
-    OrganisationEntity(accountId = accountId, id = OrganisationId(id), name = name)
+private val domainRegex = Regex("""[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+""", RegexOption.IGNORE_CASE)
 
-private fun OrganisationEntity.toOrganisation(): Organisation = Organisation(id = id, name = name)
+private fun ApiOrganisation.toEntity(accountId: AccountId): OrganisationEntity = OrganisationEntity(
+    accountId = accountId,
+    id = OrganisationId(id),
+    name = name,
+    customBrand = customBrand?.trim()?.takeIf(domainRegex::matches),
+)
+
+private fun OrganisationEntity.toOrganisation(): Organisation = Organisation(id = id, name = name, customBrand = customBrand)

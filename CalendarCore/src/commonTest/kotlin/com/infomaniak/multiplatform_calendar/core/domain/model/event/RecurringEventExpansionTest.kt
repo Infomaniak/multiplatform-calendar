@@ -18,6 +18,7 @@
 package com.infomaniak.multiplatform_calendar.core.domain.model.event
 
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
+import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarSourceColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.IcalDateValue
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.RecurrenceKey
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency
@@ -137,7 +138,7 @@ class RecurringEventExpansionTest {
     @Test
     fun nonRecurringEventsPassThroughUnchanged() = runTest {
         val plain = dailyMaster(id = "event://plain", rule = RecurrenceRule(freq = Frequency.Daily))
-            .let { it.copy(timing = it.timing.copy(recurrenceRule = null)) }
+            .let { it.copy(content = it.content.copy(timing = it.timing.copy(recurrenceRule = null))) }
         val recurring = dailyMaster(id = "event://daily", rule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 2))
 
         val result = listOf(EventWithOverrides(plain), EventWithOverrides(recurring)).expandRecurrencesInWindow(
@@ -197,8 +198,10 @@ class RecurringEventExpansionTest {
     fun recurrenceExpansion_includesRDateOutsideRrulePattern() = runTest {
         val master = dailyMaster(id = "event://rdate", rule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 2)).let {
             it.copy(
-                timing = it.timing.copy(
-                    rDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-01-10T10:00:00Z"), TimeZone.UTC.id)),
+                content = it.content.copy(
+                    timing = it.timing.copy(
+                        rDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-01-10T10:00:00Z"), TimeZone.UTC.id)),
+                    ),
                 ),
             )
         }
@@ -217,15 +220,19 @@ class RecurringEventExpansionTest {
         val master = dailyMaster(
             id = "event://rdate-date",
             rule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 1),
-        ).copy(
-            timing = zonedTiming(
-                start = LocalDateTime(2026, 1, 1, 10, 0),
-                end = LocalDateTime(2026, 1, 1, 11, 0),
-                zone = TimeZone.of("Europe/Paris"),
-                recurrenceRule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 1),
-                rDates = listOf(IcalDateValue.AllDay(kotlinx.datetime.LocalDate(2026, 1, 10))),
-            ),
-        )
+        ).run {
+            copy(
+                content = content.copy(
+                    timing = zonedTiming(
+                        start = LocalDateTime(2026, 1, 1, 10, 0),
+                        end = LocalDateTime(2026, 1, 1, 11, 0),
+                        zone = TimeZone.of("Europe/Paris"),
+                        recurrenceRule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 1),
+                        rDates = listOf(IcalDateValue.AllDay(kotlinx.datetime.LocalDate(2026, 1, 10))),
+                    ),
+                ),
+            )
+        }
 
         val result = listOf(EventWithOverrides(master)).expandRecurrencesInWindow(
             rangeStart = utc(2026, 1, 1),
@@ -240,8 +247,10 @@ class RecurringEventExpansionTest {
     fun recurrenceExpansion_excludesExDateFromGeneratedSet() = runTest {
         val master = dailyMaster(id = "event://exdate", rule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3)).let {
             it.copy(
-                timing = it.timing.copy(
-                    exDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-01-02T10:00:00Z"), TimeZone.UTC.id)),
+                content = it.content.copy(
+                    timing = it.timing.copy(
+                        exDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-01-02T10:00:00Z"), TimeZone.UTC.id)),
+                    ),
                 ),
             )
         }
@@ -261,15 +270,19 @@ class RecurringEventExpansionTest {
         val master = dailyMaster(
             id = "event://exdate-date",
             rule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3),
-        ).copy(
-            timing = zonedTiming(
-                start = LocalDateTime(2026, 1, 1, 10, 0),
-                end = LocalDateTime(2026, 1, 1, 11, 0),
-                zone = TimeZone.of("Europe/Paris"),
-                recurrenceRule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3),
-                exDates = listOf(IcalDateValue.AllDay(kotlinx.datetime.LocalDate(2026, 1, 2))),
-            ),
-        )
+        ).run {
+            copy(
+                content = content.copy(
+                    timing = zonedTiming(
+                        start = LocalDateTime(2026, 1, 1, 10, 0),
+                        end = LocalDateTime(2026, 1, 1, 11, 0),
+                        zone = TimeZone.of("Europe/Paris"),
+                        recurrenceRule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3),
+                        exDates = listOf(IcalDateValue.AllDay(kotlinx.datetime.LocalDate(2026, 1, 2))),
+                    ),
+                ),
+            )
+        }
 
         val result = listOf(EventWithOverrides(master)).expandRecurrencesInWindow(
             rangeStart = utc(2026, 1, 1),
@@ -287,15 +300,19 @@ class RecurringEventExpansionTest {
         val master = dailyMaster(
             id = "event://exdate-zoned",
             rule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3),
-        ).copy(
-            timing = zonedTiming(
-                start = LocalDateTime(2026, 1, 1, 10, 0),
-                end = LocalDateTime(2026, 1, 1, 11, 0),
-                zone = paris,
-                recurrenceRule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3),
-                exDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-01-02T09:00:00Z"), "America/New_York")),
-            ),
-        )
+        ).run {
+            copy(
+                content = content.copy(
+                    timing = zonedTiming(
+                        start = LocalDateTime(2026, 1, 1, 10, 0),
+                        end = LocalDateTime(2026, 1, 1, 11, 0),
+                        zone = paris,
+                        recurrenceRule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3),
+                        exDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-01-02T09:00:00Z"), "America/New_York")),
+                    ),
+                ),
+            )
+        }
 
         val result = listOf(EventWithOverrides(master)).expandRecurrencesInWindow(
             rangeStart = utc(2026, 1, 1),
@@ -314,9 +331,11 @@ class RecurringEventExpansionTest {
             rule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3),
         )
         val master = base.copy(
-            timing = base.timing.copy(
-                recurrenceRule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3),
-                exDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-01-02T10:00:00Z"), "Europe/Zurich")),
+            content = base.content.copy(
+                timing = base.timing.copy(
+                    recurrenceRule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3),
+                    exDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-01-02T10:00:00Z"), "Europe/Zurich")),
+                ),
             ),
         )
 
@@ -335,14 +354,18 @@ class RecurringEventExpansionTest {
         val master = dailyMaster(
             id = "event://exdate-floating",
             rule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3),
-        ).copy(
-            timing = floatingTiming(
-                start = LocalDateTime(2026, 1, 1, 10, 0),
-                end = LocalDateTime(2026, 1, 1, 11, 0),
-                recurrenceRule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3),
-                exDates = listOf(IcalDateValue.Floating(LocalDateTime(2026, 1, 2, 10, 0))),
-            ),
-        )
+        ).run {
+            copy(
+                content = content.copy(
+                    timing = floatingTiming(
+                        start = LocalDateTime(2026, 1, 1, 10, 0),
+                        end = LocalDateTime(2026, 1, 1, 11, 0),
+                        recurrenceRule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3),
+                        exDates = listOf(IcalDateValue.Floating(LocalDateTime(2026, 1, 2, 10, 0))),
+                    ),
+                ),
+            )
+        }
 
         val result = listOf(EventWithOverrides(master)).expandRecurrencesInWindow(
             rangeStart = utc(2026, 1, 1),
@@ -362,14 +385,16 @@ class RecurringEventExpansionTest {
             occurrenceId = OccurrenceId.Master(EventId("event://dst-spring")),
             calendarId = CalendarId("calendar://test"),
             accountId = AccountId(1L),
-            title = "DST spring",
-            timing = zonedTiming(
-                start = LocalDateTime(2026, 3, 28, 10, 0),
-                end = LocalDateTime(2026, 3, 28, 11, 0),
-                zone = paris,
-                recurrenceRule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3),
+            content = EventContentData(
+                title = "DST spring",
+                timing = zonedTiming(
+                    start = LocalDateTime(2026, 3, 28, 10, 0),
+                    end = LocalDateTime(2026, 3, 28, 11, 0),
+                    zone = paris,
+                    recurrenceRule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3),
+                ),
             ),
-            colors = EventColors.from(eventSourceColor = null, calendarSourceColor = 0xFF2196F3.toInt()),
+            calendarSourceColor = CalendarSourceColor(0xFF2196F3.toInt()),
             canEdit = true,
         )
 
@@ -398,15 +423,17 @@ class RecurringEventExpansionTest {
             occurrenceId = OccurrenceId.Master(EventId("event://dst-fall")),
             calendarId = CalendarId("calendar://test"),
             accountId = AccountId(1L),
-            title = "DST fall",
-            timing = zonedTiming(
-                start = LocalDateTime(2026, 10, 24, 10, 0),
-                end = LocalDateTime(2026, 10, 24, 11, 0),
-                zone = paris,
-                recurrenceRule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3),
-                exDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-10-25T09:00:00Z"), "America/New_York")),
+            content = EventContentData(
+                title = "DST fall",
+                timing = zonedTiming(
+                    start = LocalDateTime(2026, 10, 24, 10, 0),
+                    end = LocalDateTime(2026, 10, 24, 11, 0),
+                    zone = paris,
+                    recurrenceRule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3),
+                    exDates = listOf(IcalDateValue.Zoned(Instant.parse("2026-10-25T09:00:00Z"), "America/New_York")),
+                ),
             ),
-            colors = EventColors.from(eventSourceColor = null, calendarSourceColor = 0xFF2196F3.toInt()),
+            calendarSourceColor = CalendarSourceColor(0xFF2196F3.toInt()),
             canEdit = true,
         )
 
@@ -584,7 +611,7 @@ class RecurringEventExpansionTest {
     fun overrideOnAnExDatedSlotIsStillEmitted() = runTest {
         val slot = LocalDateTime(2026, 1, 2, 10, 0)
         val master = dailyMaster(id = "event://daily", rule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3))
-            .let { it.copy(timing = it.timing.copy(exDates = listOf(IcalDateValue.Zoned(slot.toInstant(TimeZone.UTC), "UTC")))) }
+            .let { it.copy(content = it.content.copy(timing = it.timing.copy(exDates = listOf(IcalDateValue.Zoned(slot.toInstant(TimeZone.UTC), "UTC"))))) }
         val override = master.overrideAt(originalStart = slot)
 
         val result = listOf(EventWithOverrides(master, mapOf(override))).expandRecurrencesInWindow(
@@ -609,14 +636,16 @@ class RecurringEventExpansionTest {
         val key = RecurrenceKey.Utc(originalStart.toInstant(TimeZone.UTC))
         val event = copy(
             occurrenceId = OccurrenceId.Recurrence(masterEventId, key),
-            title = "Moved instance",
-            status = status,
-            timing = timing.copy(
-                bounds = timing.bounds.movedTo(
-                    start = movedTo,
-                    end = LocalDateTime(movedTo.date, LocalTime(movedTo.hour + 1, movedTo.minute)),
+            content = content.copy(
+                title = "Moved instance",
+                status = status,
+                timing = content.timing.copy(
+                    bounds = content.timing.bounds.movedTo(
+                        start = movedTo,
+                        end = LocalDateTime(movedTo.date, LocalTime(movedTo.hour + 1, movedTo.minute)),
+                    ),
+                    recurrenceRule = null,
                 ),
-                recurrenceRule = null,
             ),
         )
         return key to event
@@ -631,7 +660,7 @@ class RecurringEventExpansionTest {
                 until = RecurrenceUntil.DateTimeUtc(LocalDateTime(2026, 1, untilDay, 23, 59, 59).toInstant(TimeZone.UTC)),
             ),
         )
-        return master.copy(timing = master.timing.copy(rDates = rDates))
+        return master.copy(content = master.content.copy(timing = master.timing.copy(rDates = rDates)))
     }
 
     private fun dailyMaster(id: String, rule: RecurrenceRule): Event = Event(
@@ -639,14 +668,16 @@ class RecurringEventExpansionTest {
         occurrenceId = OccurrenceId.Master(EventId(id)),
         calendarId = CalendarId("calendar://test"),
         accountId = AccountId(1L),
-        title = "Test",
-        timing = zonedTiming(
-            start = LocalDateTime(2026, 1, 1, 10, 0),
-            end = LocalDateTime(2026, 1, 1, 11, 0),
-            zone = TimeZone.UTC,
-            recurrenceRule = rule,
+        content = EventContentData(
+            title = "Test",
+            timing = zonedTiming(
+                start = LocalDateTime(2026, 1, 1, 10, 0),
+                end = LocalDateTime(2026, 1, 1, 11, 0),
+                zone = TimeZone.UTC,
+                recurrenceRule = rule,
+            ),
         ),
-        colors = EventColors.from(eventSourceColor = 0xFF2196F3.toInt(), calendarSourceColor = 0xFF2196F3.toInt()),
+        calendarSourceColor = CalendarSourceColor(0xFF2196F3.toInt()),
         canEdit = true,
     )
 

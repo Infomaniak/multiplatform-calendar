@@ -188,7 +188,7 @@ private suspend fun Event.resolveRuleOccurrence(
     return copy(
         occurrenceId = OccurrenceId.Recurrence(masterEventId, occurrence.key),
         recurrenceMasterBounds = timing.bounds,
-        timing = timing.copy(bounds = occurrence.bounds),
+        content = content.copy(timing = timing.copy(bounds = occurrence.bounds)),
     )
 }
 

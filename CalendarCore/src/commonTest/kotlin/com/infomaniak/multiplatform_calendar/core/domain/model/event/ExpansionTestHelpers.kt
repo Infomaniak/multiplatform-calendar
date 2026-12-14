@@ -25,13 +25,15 @@ import kotlin.time.Instant
 
 private val EventExpansionAccess = ExpansionAccess<Event>(
     idOf = Event::masterEventId,
-    timingOf = Event::timing,
+    timingOf = { it.timing },
     isCancelled = { it.status == EventStatus.CANCELLED },
     occurrenceOf = { master, occurrenceId, bounds ->
         master.copy(
             occurrenceId = occurrenceId,
-            timing = master.timing.copy(bounds = bounds),
             recurrenceMasterBounds = master.timing.bounds,
+            content = master.content.copy(
+                timing = master.timing.copy(bounds = bounds),
+            ),
         )
     },
 )

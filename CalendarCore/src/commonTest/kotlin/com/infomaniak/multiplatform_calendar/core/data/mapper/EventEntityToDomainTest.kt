@@ -28,6 +28,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.Calendar
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.AttendeeRole
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventSourceColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Location
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.ParticipationStatus
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency
@@ -132,6 +133,17 @@ class EventEntityToDomainTest {
         val event = eventEntity(colorArgb = eventColor).toDomain(calendar)
 
         assertEquals(eventColor, event.colors.sourceColor)
+    }
+
+    @Test
+    fun eventWithChangedContentColor_exposesTheNewColor() {
+        val eventColor = 0xFFE53935.toInt()
+        val event = eventEntity(colorArgb = null).toDomain(calendar)
+
+        val recolored = event.copy(content = event.content.copy(color = EventSourceColor(eventColor)))
+
+        assertEquals(eventColor, recolored.colors.sourceColor)
+        assertEquals(calendar.colors.sourceColor, recolored.colors.calendarSourceColor.argb)
     }
 
     @Test

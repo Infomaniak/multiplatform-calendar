@@ -30,8 +30,12 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.cancellation.CancellationException
@@ -77,6 +81,31 @@ internal class AccountRepository(
             _currentAccountIds.emit(currentIds - accountId)
         }
     }
+
+    suspend fun updateVisibility(accountId: AccountId, isVisible: Boolean) {
+        check(accountDao.updateVisibility(accountId, isVisible) > 0) { "Account $accountId not found" }
+    }
+
+    fun observeVisibility(accountId: AccountId): Flow<Boolean> = accountDao.observeVisibility(accountId).map { it ?: true }
+
+    fun observeVisibilities(): Flow<Map<AccountId, Boolean>> {
+        return accountDao.observeVisibilities().distinctUntilChanged()
+    }
+
+    fun observeHiddenAccountIds(): Flow<Set<AccountId>> {
+        return accountDao.observeHiddenAccountIds().map { it.toSet() }.distinctUntilChanged()
+    }
+
+    fun withoutHiddenAccounts(accountIdsFlow: Flow<Set<AccountId>>): Flow<Set<AccountId>> {
+        return combine(accountIdsFlow, observeHiddenAccountIds()) { accountIds, hiddenIds -> accountIds - hiddenIds }
+            .distinctUntilChanged()
+    }
+
+    suspend fun withoutHiddenAccounts(accountIds: Set<AccountId>): Set<AccountId> = accountIds - accountDao.getHiddenAccountIds().toSet()
+
+    suspend fun currentVisibleAccountIds(): Set<AccountId> = withoutHiddenAccounts(getCurrentAccountIds())
+
+    suspend fun isVisible(accountId: AccountId): Boolean = accountDao.getVisibility(accountId) ?: true
 
     @Throws(CalendarSdkException::class, CancellationException::class)
     suspend fun retrieveDavCredential(authToken: AccessToken, login: String? = null): DavCredentials {

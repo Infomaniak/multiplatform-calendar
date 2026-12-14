@@ -19,6 +19,7 @@ package com.infomaniak.multiplatform_calendar.core.data.mapper.timezone
 
 import com.infomaniak.multiplatform_core.crashreport.CrashReport
 import com.infomaniak.multiplatform_core.crashreport.CrashReportLevel
+import com.infomaniak.multiplatform_core.timezones.timeZoneOf
 import kotlinx.datetime.TimeZone
 
 /**
@@ -26,7 +27,7 @@ import kotlinx.datetime.TimeZone
  * - `VALUE=DATE` (all-day) → `null` (no time-zone applies).
  * - `Z` suffix              → `TimeZone.UTC`.
  * - `TZID` parameter         → resolved in this order:
- *     1. `TimeZone.of(tzid)` — canonical IANA identifier.
+ *     1. `timeZoneOf(tzid)` — canonical IANA identifier.
  *     2. RFC 5545 §3.2.19 "globally unique" prefixed form (e.g. Thunderbird / Mozilla
  *        `/mozilla.org/20050126_1/Europe/Paris`): strip the leading `/domain/version/` prefix
  *        and retry with the trailing path (e.g. `Europe/Paris`), which is usually a valid IANA id.
@@ -45,9 +46,9 @@ internal fun resolveTimeZone(
 ): TimeZone? = when {
     isAllDay -> null
     isICalUtcDateTime(rawValue) -> TimeZone.UTC
-    tzid != null -> runCatching { TimeZone.of(tzid) }
-        .recoverCatching { TimeZone.of(stripGloballyUniqueTzidPrefix(tzid)) }
-        .recoverCatching { TimeZone.of(MS_TO_IANA_TIME_ZONES.getValue(tzid)) }
+    tzid != null -> runCatching { timeZoneOf(tzid) }
+        .recoverCatching { timeZoneOf(stripGloballyUniqueTzidPrefix(tzid)) }
+        .recoverCatching { timeZoneOf(MS_TO_IANA_TIME_ZONES.getValue(tzid)) }
         .recoverCatching {
             crashReport.capture(
                 message = "Unknown $propertyName TZID",

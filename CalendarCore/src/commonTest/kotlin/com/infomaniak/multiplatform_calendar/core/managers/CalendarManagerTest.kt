@@ -236,6 +236,7 @@ class CalendarManagerTest : RobolectricTestsBase() {
         val event = EventEntity(
             id = EventId("event://alarmed"),
             calendarId = calendarId,
+            uid = "alarmed",
             content = EventContentEntity(
                 summary = "Alarmed",
                 timing = timing,

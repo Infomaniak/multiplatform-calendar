@@ -593,6 +593,28 @@ class EventDaoTest : RobolectricTestsBase() {
         eventDao.seedEvents(events)
     }
 
+    @Test
+    fun getExistingUids_findsTheUidsStoredInAnyCalendar() = runTest {
+        val firstCalendarId = CalendarId("calendar://first")
+        val secondCalendarId = CalendarId("calendar://second")
+        seedCalendar(accountId = AccountId(1), calendarId = firstCalendarId, isVisible = true)
+        seedCalendar(accountId = AccountId(2), calendarId = secondCalendarId, isVisible = false)
+        val start = LocalDateTime(2026, 6, 29, 9, 0)
+        val end = LocalDateTime(2026, 6, 29, 10, 0)
+        seedEvents(
+            listOf(
+                createEvent(EventId("event://a"), firstCalendarId, start, end, uid = "uid-a"),
+                createEvent(EventId("event://b"), secondCalendarId, start, end, uid = "uid-b"),
+                createEvent(EventId("event://b-copy"), firstCalendarId, start, end, uid = "uid-b"),
+            ),
+        )
+
+        val existingUids = eventDao.getExistingUids(listOf("uid-a", "uid-b", "uid-unknown"))
+
+        assertEquals(setOf("uid-a", "uid-b"), existingUids.toSet())
+        assertEquals(2, existingUids.size)
+    }
+
     private suspend fun seedCalendar(accountId: AccountId, calendarId: CalendarId, isVisible: Boolean) {
         accountDao.insert(AccountEntity(id = accountId))
         calendarDao.upsert(
@@ -808,6 +830,7 @@ class EventDaoTest : RobolectricTestsBase() {
         val master = EventEntity(
             id = EventId("event://all-day-daily"),
             calendarId = calendarId,
+            uid = "uid",
             content = EventContentEntity(
                 summary = "All-day daily",
                 timing = timing,
@@ -854,6 +877,7 @@ class EventDaoTest : RobolectricTestsBase() {
         val master = EventEntity(
             id = EventId("event://rdate-only"),
             calendarId = calendarId,
+            uid = "uid",
             content = EventContentEntity(
                 summary = "RDATE only",
                 timing = timing,
@@ -894,6 +918,7 @@ class EventDaoTest : RobolectricTestsBase() {
         val master = EventEntity(
             id = EventId("event://rdate-before-dtstart"),
             calendarId = calendarId,
+            uid = "uid",
             content = EventContentEntity(
                 summary = "RDATE before DTSTART",
                 timing = timing,
@@ -1186,6 +1211,7 @@ class EventDaoTest : RobolectricTestsBase() {
         return EventEntity(
             id = EventId("event://all-day"),
             calendarId = calendarId,
+            uid = "uid",
             content = EventContentEntity(
                 summary = "All-day",
                 timing = EventTimingEntity(
@@ -1227,9 +1253,11 @@ class EventDaoTest : RobolectricTestsBase() {
         dtEndEffective: LocalDateTime,
         startZone: TimeZone? = TimeZone.UTC,
         endZone: TimeZone? = TimeZone.UTC,
+        uid: String = "uid-${eventId.url}",
     ) = EventEntity(
         id = eventId,
         calendarId = calendarId,
+        uid = uid,
         content = EventContentEntity(
             summary = "Summary ${eventId.url}",
             timing = EventTimingEntity(
@@ -1264,6 +1292,7 @@ class EventDaoTest : RobolectricTestsBase() {
         return EventEntity(
             id = eventId,
             calendarId = calendarId,
+            uid = "uid",
             content = EventContentEntity(
                 summary = "Summary ${eventId.url}",
                 timing = timing,

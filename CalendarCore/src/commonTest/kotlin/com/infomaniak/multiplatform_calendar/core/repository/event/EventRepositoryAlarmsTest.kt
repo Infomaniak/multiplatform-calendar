@@ -504,6 +504,7 @@ internal class EventRepositoryAlarmsTest : EventRepositoryTestBase() {
         val event = EventEntity(
             id = id,
             calendarId = calendarId,
+            uid = "uid",
             content = EventContentEntity(
                 summary = "Alarmed",
                 timing = timing,

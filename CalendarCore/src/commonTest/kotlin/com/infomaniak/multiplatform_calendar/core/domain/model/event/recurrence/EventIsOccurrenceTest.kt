@@ -179,6 +179,7 @@ class EventIsOccurrenceTest {
     ) = EventEntity(
         id = masterId,
         calendarId = calendarId,
+        uid = "uid",
         content = contentEntity(start, end),
         etag = "etag-1",
         rrule = rrule,

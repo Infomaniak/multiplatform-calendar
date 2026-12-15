@@ -46,6 +46,16 @@ pub struct CalendarEntry {
     pub default_calendar: bool,
 }
 
+/// An imported iCalendar file split into one event per resource to create.
+#[derive(uniffi::Record)]
+pub struct IcsSplit {
+    pub events: Vec<EventEntry>,
+    /// VEVENTs dropped because a master with the same `UID` came first.
+    pub skipped_duplicate_count: u32,
+    /// VEVENTs whose resource could not be read back.
+    pub unreadable_count: u32,
+}
+
 /// Event resource with parsed iCalendar fields.
 #[derive(uniffi::Record)]
 pub struct EventEntry {

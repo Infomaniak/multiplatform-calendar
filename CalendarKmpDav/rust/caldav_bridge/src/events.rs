@@ -229,7 +229,7 @@ fn parse_infomaniak_attachments(
         .collect()
 }
 
-fn raw_prop<'a>(
+pub(crate) fn raw_prop<'a>(
     component: &'a parser::Component<'a>,
     name: &str,
 ) -> Option<&'a parser::Property<'a>> {
@@ -239,7 +239,7 @@ fn raw_prop<'a>(
         .find(|property| property.name.as_str().eq_ignore_ascii_case(name))
 }
 
-fn raw_text_prop(component: &parser::Component<'_>, name: &str) -> Option<String> {
+pub(crate) fn raw_text_prop(component: &parser::Component<'_>, name: &str) -> Option<String> {
     raw_prop(component, name)
         .map(|property| property.val.clone().unescape_text().as_str().to_string())
 }

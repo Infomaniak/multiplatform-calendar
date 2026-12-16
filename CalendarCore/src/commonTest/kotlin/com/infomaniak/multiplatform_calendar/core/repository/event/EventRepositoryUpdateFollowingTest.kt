@@ -83,6 +83,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                 attendees = listOf(ALICE.toEdit()),
                 organizer = Organizer(OWNER.email, OWNER.displayName),
             ),
+            notifyAttendees = true,
         )
 
         // The tail is cloned from the master, which already carries these participants.
@@ -111,6 +112,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 17, 14, 0),
                 end = LocalDateTime(2026, 6, 17, 15, 0),
             ),
+            notifyAttendees = true,
         )
 
         // The 15th and the 16th stay behind, the 17th to the 19th leave with the edit.
@@ -143,6 +145,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 17, 10, 0),
                 end = LocalDateTime(2026, 6, 17, 11, 0),
             ),
+            notifyAttendees = true,
         )
 
         // An end date is a date, not a count: the tail keeps it as it stands and the head ends earlier.
@@ -184,6 +187,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 17, 10, 0),
                 end = LocalDateTime(2026, 6, 17, 11, 0),
             ).copy(alarms = AlarmListEdit.Preserve),
+            notifyAttendees = true,
         )
 
         val tailAlarms = assertNotNull(fakeCaldav.builds.single().alarms, "the tail states the alarms it carries")
@@ -214,6 +218,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 17, 10, 0),
                 end = LocalDateTime(2026, 6, 17, 11, 0),
             ).copy(alarms = AlarmListEdit.Replace(listOf(edited))),
+            notifyAttendees = true,
         )
 
         val tailAlarm = assertNotNull(fakeCaldav.builds.single().alarms).single()
@@ -240,6 +245,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                 title = "Renamed",
                 recurrence = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 5),
             ),
+            notifyAttendees = true,
         )
 
         // Nothing precedes the first instance, so there is no series to leave behind and none to create.
@@ -268,6 +274,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                 title = "Tail",
                 recurrence = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 5),
             ),
+            notifyAttendees = true,
         )
 
         // Should the patch fail, the tail shows twice — which beats losing it outright.
@@ -300,6 +307,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                     recurrence = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 5),
                     calendarId = target,
                 ),
+                notifyAttendees = true,
             )
 
             assertEquals(
@@ -329,6 +337,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 17, 11, 0),
                 end = LocalDateTime(2026, 6, 17, 12, 0),
             ),
+            notifyAttendees = true,
         )
 
         val built = fakeCaldav.builds.single()
@@ -364,6 +373,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 17, 11, 0),
                 end = LocalDateTime(2026, 6, 17, 12, 0),
             ),
+            notifyAttendees = true,
         )
 
         val (recurrenceId, edit) = fakeCaldav.overrideUpserts.single()
@@ -399,6 +409,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 17, 11, 0),
                 end = LocalDateTime(2026, 6, 17, 12, 0),
             ),
+            notifyAttendees = true,
         )
 
         // The tail already stands for the pivot, so carrying its override would displace it twice.
@@ -430,6 +441,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                 end = LocalDateTime(2026, 6, 17, 12, 0),
                 timeZone = null,
             ),
+            notifyAttendees = true,
         )
 
         val built = fakeCaldav.builds.single()
@@ -461,6 +473,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                 timeZone = null,
                 isAllDay = true,
             ),
+            notifyAttendees = true,
         )
 
         val built = fakeCaldav.builds.single()
@@ -491,6 +504,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                 end = LocalDateTime(2026, 6, 17, 12, 0),
                 timeZone = null,
             ),
+            notifyAttendees = true,
         )
 
         val (recurrenceId, _) = fakeCaldav.overrideUpserts.single()
@@ -520,6 +534,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 17, 14, 0),
                 end = LocalDateTime(2026, 6, 17, 15, 0),
             ),
+            notifyAttendees = true,
         )
 
         // The end date moves with the series: left at 10:00 it would cut the 19th, four hours short.
@@ -547,6 +562,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 17, 10, 0),
                 end = LocalDateTime(2026, 6, 17, 11, 0),
             ),
+            notifyAttendees = true,
         )
 
         // A weekly tail no longer generates the 18th, but RFC 5545 lets the override stand on its own:
@@ -575,6 +591,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 17, 11, 0),
                 end = LocalDateTime(2026, 6, 17, 12, 0),
             ),
+            notifyAttendees = true,
         )
 
         // Only a target left over from before the exclusion reaches here: splitting would resurrect it.
@@ -605,6 +622,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 17, 10, 0),
                 end = LocalDateTime(2026, 6, 17, 11, 0),
             ),
+            notifyAttendees = true,
         )
 
         // What the bridge clones is what survives the split: organizer, attendees, STATUS, custom
@@ -636,6 +654,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 17, 10, 0),
                 end = LocalDateTime(2026, 6, 17, 11, 0),
             ),
+            notifyAttendees = true,
         )
 
         assertEquals("FREQ=WEEKLY;COUNT=4", rruleOf(fakeCaldav.builds.single()))
@@ -667,6 +686,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
                     start = LocalDateTime(2026, 6, 16, 15, 0),
                     end = LocalDateTime(2026, 6, 16, 16, 0),
                 ),
+                notifyAttendees = true,
             )
         }
         assertEquals(emptyList(), fakeCaldav.calls, "nothing may be written when the split is refused")

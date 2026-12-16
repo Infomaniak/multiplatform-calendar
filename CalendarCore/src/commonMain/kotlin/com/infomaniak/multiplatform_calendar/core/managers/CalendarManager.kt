@@ -398,14 +398,19 @@ public class CalendarManager internal constructor(
         localizedColorChoices(calendarRepository.getCalendar(calendarId).colors.sourceColor)
     }
 
-    /** The occurrence id of the created event. */
+    /**
+     * The occurrence id of the created event.
+     *
+     * @param notifyAttendees Whether the server emails the attendees about this write.
+     */
     @Throws(CancellationException::class, CalendarSdkException::class)
-    public suspend fun createEvent(data: EventEditData): OccurrenceId = withContext(Dispatchers.Default) {
-        sdkCaller(operation = "create event", data.calendarId.toLog()) {
-            val credentials = getCredentialsForCalendar(data.calendarId)
-            eventRepository.createEvent(credentials, data)
+    public suspend fun createEvent(data: EventEditData, notifyAttendees: Boolean): OccurrenceId =
+        withContext(Dispatchers.Default) {
+            sdkCaller(operation = "create event", data.calendarId.toLog()) {
+                val credentials = getCredentialsForCalendar(data.calendarId)
+                eventRepository.createEvent(credentials, data, notifyAttendees)
+            }
         }
-    }
 
     /**
      * Apply [data] to what [target] designates, as offered by
@@ -415,17 +420,22 @@ public class CalendarManager internal constructor(
      * the occurrence itself for [RecurrenceScope.ThisOccurrence], otherwise the whole resource (the new series
      * for [RecurrenceScope.ThisAndFollowing]). `null` when [target]'s occurrence is no longer part of its stored
      * series; throws when [target]'s event is no longer stored.
+     *
+     * @param notifyAttendees Whether the server emails the attendees about this write.
      */
     @Throws(CancellationException::class, CalendarSdkException::class)
-    public suspend fun updateEvent(target: OccurrenceTarget, data: EventEditData): OccurrenceId? =
-        withContext(Dispatchers.Default) {
-            sdkCaller(operation = "update event", target.toLog()) {
-                val sourceAccountId = eventRepository.getAccountIdByEventId(target.occurrenceId.masterId)
-                val sourceCredentials = accountRepository.getCredentials(sourceAccountId)
-                val destinationCredentials = getCredentialsForCalendar(data.calendarId)
-                eventRepository.updateEvent(sourceCredentials, destinationCredentials, target, data)
-            }
+    public suspend fun updateEvent(
+        target: OccurrenceTarget,
+        data: EventEditData,
+        notifyAttendees: Boolean,
+    ): OccurrenceId? = withContext(Dispatchers.Default) {
+        sdkCaller(operation = "update event", target.toLog()) {
+            val sourceAccountId = eventRepository.getAccountIdByEventId(target.occurrenceId.masterId)
+            val sourceCredentials = accountRepository.getCredentials(sourceAccountId)
+            val destinationCredentials = getCredentialsForCalendar(data.calendarId)
+            eventRepository.updateEvent(sourceCredentials, destinationCredentials, target, data, notifyAttendees)
         }
+    }
 
     /**
      * Answer the invitation of the event [target] designates, as offered by

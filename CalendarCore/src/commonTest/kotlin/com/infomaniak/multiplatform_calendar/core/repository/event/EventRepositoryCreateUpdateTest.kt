@@ -104,6 +104,7 @@ internal class EventRepositoryCreateUpdateTest : EventRepositoryTestBase() {
             destinationCredentials = CREDENTIALS,
             eventId = oldId,
             data = editData(title = "Renamed", calendarId = target),
+            notifyAttendees = true,
         )
 
         assertEquals(EventId("https://cal/target/event.ics"), written)
@@ -164,6 +165,7 @@ internal class EventRepositoryCreateUpdateTest : EventRepositoryTestBase() {
             destinationCredentials = CREDENTIALS,
             eventId = oldId,
             data = editData(title = "Original", calendarId = target),
+            notifyAttendees = true,
         )
 
         val moved = database.eventDao().getEvent(EventId("https://cal/target/event.ics"))!!
@@ -186,6 +188,7 @@ internal class EventRepositoryCreateUpdateTest : EventRepositoryTestBase() {
             destinationCredentials = OTHER_CREDENTIALS,
             eventId = oldId,
             data = editData(title = "Original", calendarId = target),
+            notifyAttendees = true,
         )
 
         assertEquals(
@@ -225,6 +228,7 @@ internal class EventRepositoryCreateUpdateTest : EventRepositoryTestBase() {
             destinationCredentials = CREDENTIALS,
             eventId = eventId,
             data = editData(title = "Renamed"),
+            notifyAttendees = true,
         )
 
         assertEquals(eventId, written)
@@ -266,6 +270,7 @@ internal class EventRepositoryCreateUpdateTest : EventRepositoryTestBase() {
             destinationCredentials = CREDENTIALS,
             eventId = eventId,
             data = editData(title = "Renamed"),
+            notifyAttendees = true,
         )
 
         assertEquals(listOf("etag-old", "etag-server"), fakeCaldav.updates.map { it.first })
@@ -289,6 +294,7 @@ internal class EventRepositoryCreateUpdateTest : EventRepositoryTestBase() {
         val written = repository.createEvent(
             credentials = CREDENTIALS,
             data = editData(title = "Fresh"),
+            notifyAttendees = true,
         )
 
         assertEquals(OccurrenceId.Master(EventId("https://cal/main/new.ics")), written)
@@ -310,6 +316,7 @@ internal class EventRepositoryCreateUpdateTest : EventRepositoryTestBase() {
         repository.createEvent(
             credentials = CREDENTIALS,
             data = editData(title = "Fresh"),
+            notifyAttendees = true,
         )
 
         assertEquals(true, database.calendarDao().findById(CALENDAR_ID)!!.isVisible)
@@ -339,6 +346,7 @@ internal class EventRepositoryCreateUpdateTest : EventRepositoryTestBase() {
                     ),
                 ),
             ),
+            notifyAttendees = true,
         )
 
         val stored = eventDao().getEvent(EventId("https://cal/main/new.ics"))!!
@@ -381,7 +389,8 @@ internal class EventRepositoryCreateUpdateTest : EventRepositoryTestBase() {
             sourceCredentials = CREDENTIALS,
             destinationCredentials = CREDENTIALS,
             eventId = eventId,
-            data = editData(title = "Renamed"), // no recurrence, no alarms
+            data = editData(title = "Renamed"), // no recurrence, no alarms,
+            notifyAttendees = true,
         )
 
         assertNull(eventDao().getEvent(eventId)!!.rrule, "cleared recurrence must not survive in the DB")
@@ -409,6 +418,7 @@ internal class EventRepositoryCreateUpdateTest : EventRepositoryTestBase() {
                 RecurrenceScope.AllOccurrences,
             ),
             data = editData(title = "Renamed"),
+            notifyAttendees = true,
         )
 
         assertEquals(true, database.calendarDao().findById(CALENDAR_ID)!!.isVisible)
@@ -433,6 +443,7 @@ internal class EventRepositoryCreateUpdateTest : EventRepositoryTestBase() {
             destinationCredentials = CREDENTIALS,
             target = OccurrenceTarget.Single(OccurrenceId.Master(eventId)),
             data = editData(title = "Renamed"),
+            notifyAttendees = true,
         )
 
         assertEquals(OccurrenceId.Master(eventId), written)

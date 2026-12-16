@@ -427,6 +427,7 @@ class CalendarManagerTest : RobolectricTestsBase() {
                     organizer = null,
                     meetRoom = null,
                 ),
+                notifyAttendees = true,
             )
         }
     }

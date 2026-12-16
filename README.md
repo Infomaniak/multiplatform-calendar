@@ -289,6 +289,12 @@ the previous room's, and removing the room removes it.
 kMeet host or on `kmeet.<customBrand>` of any organisation of the calendar's account (then with its prefix), a room of
 letters, digits and `-`, no query, fragment or trailing slash. Surrounding spaces, the host's case and that of the prefix's `%XX` escapes are ignored.
 
+### Attendee notifications
+
+Creating or editing an event sends `X-Infomaniak-Notify-Attendees` with the `notifyAttendees` parameter of
+`CalendarManager.createEvent` / `updateEvent`, telling the server whether to email the attendees about it. Moving an
+event to another calendar sends it on the deletion of the original too. Deletions and invitation replies always notify.
+
 ### Invitation replies
 
 `CalendarManager.updateParticipationStatus(target, reply)` answers an invitation with a `ParticipationReply` (`Accepted`,

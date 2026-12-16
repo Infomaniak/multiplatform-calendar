@@ -91,6 +91,8 @@ internal class FakeCaldavClient : CalendarSyncRemoteSource {
     val calls = mutableListOf<String>()
     /** The credentials of each remote write, keyed by the calendar url for a create and the event url otherwise. */
     val writeCredentials = mutableListOf<Pair<String, DavAccount>>()
+    /** Whether each create/update/delete asked the server to notify the attendees, in the order they were issued. */
+    val notifiedWrites = mutableListOf<Boolean>()
 
     data class Reply(val icsData: String, val scope: RemoteReplyScope, val emails: List<String>, val partStat: String)
 
@@ -168,6 +170,7 @@ internal class FakeCaldavClient : CalendarSyncRemoteSource {
     ): RemoteDavEventRef {
         createFailures.removeFirstOrNull()?.let { throw it }
         creates += calendarUrl to icsData
+        notifiedWrites += notifyAttendees
         onCreate?.invoke()
         calls += "create"
         writeCredentials += calendarUrl to credentials
@@ -193,12 +196,14 @@ internal class FakeCaldavClient : CalendarSyncRemoteSource {
     ): RemoteDavEventRef {
         writeCredentials += eventUrl to credentials
         updates += etag to icsData
+        notifiedWrites += notifyAttendees
         updateFailures.removeFirstOrNull()?.let { throw it }
         return RemoteDavEventRef(url = eventUrl, etag = updatedEtag ?: etag)
     }
 
     override suspend fun deleteEvent(credentials: DavAccount, eventUrl: String, etag: String, notifyAttendees: Boolean) {
         deletes += eventUrl to etag
+        notifiedWrites += notifyAttendees
         writeCredentials += eventUrl to credentials
         deleteFailures.removeFirstOrNull()?.let { throw it }
     }

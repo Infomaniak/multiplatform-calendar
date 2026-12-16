@@ -76,6 +76,7 @@ internal class EventRepositoryConflictTest : EventRepositoryTestBase() {
         destinationCredentials = CREDENTIALS,
         eventId = eventId,
         data = checkNotNull(repository.getEditData(OccurrenceId.Master(eventId))).copy(title = "Renamed"),
+        notifyAttendees = true,
     )
 
     @Test
@@ -268,7 +269,13 @@ internal class EventRepositoryConflictTest : EventRepositoryTestBase() {
         val occurrence = occurrenceOf(eventId, LocalDateTime(2026, 6, 16, 10, 0))
         val edit = checkNotNull(repository.getEditData(occurrence)).copy(title = "Renamed")
 
-        repository.updateEvent(CREDENTIALS, CREDENTIALS, target(RecurrenceScope.ThisOccurrence), edit)
+        repository.updateEvent(
+            CREDENTIALS,
+            CREDENTIALS,
+            target(RecurrenceScope.ThisOccurrence),
+            edit,
+            notifyAttendees = true,
+        )
 
         assertEquals(listOf("LOCAL-ICS", "SERVER-ICS"), fakeCaldav.overrideInputs)
         assertEquals(
@@ -300,7 +307,13 @@ internal class EventRepositoryConflictTest : EventRepositoryTestBase() {
         val occurrence = occurrenceOf(eventId, LocalDateTime(2026, 6, 16, 10, 0))
         val edit = checkNotNull(repository.getEditData(occurrence)).copy(title = "Renamed")
 
-        repository.updateEvent(CREDENTIALS, CREDENTIALS, target(RecurrenceScope.AllOccurrences), edit)
+        repository.updateEvent(
+            CREDENTIALS,
+            CREDENTIALS,
+            target(RecurrenceScope.AllOccurrences),
+            edit,
+            notifyAttendees = true,
+        )
 
         assertEquals(listOf("LOCAL-ICS", "SERVER-ICS"), fakeCaldav.patchInputs)
         assertEquals("Renamed", fakeCaldav.overrideUpserts.single().second.summary)
@@ -351,7 +364,13 @@ internal class EventRepositoryConflictTest : EventRepositoryTestBase() {
         assertSame(
             failure,
             assertFailsWith<CaldavHttpException> {
-                repository.updateEvent(CREDENTIALS, CREDENTIALS, target(RecurrenceScope.ThisAndFollowing), edit)
+                repository.updateEvent(
+                    CREDENTIALS,
+                    CREDENTIALS,
+                    target(RecurrenceScope.ThisAndFollowing),
+                    edit,
+                    notifyAttendees = true,
+                )
             },
         )
 
@@ -377,7 +396,7 @@ internal class EventRepositoryConflictTest : EventRepositoryTestBase() {
         assertSame(
             failure,
             assertFailsWith<CaldavHttpException> {
-                repository.updateEvent(CREDENTIALS, CREDENTIALS, eventId, edit)
+                repository.updateEvent(CREDENTIALS, CREDENTIALS, eventId, edit, notifyAttendees = true)
             },
         )
 

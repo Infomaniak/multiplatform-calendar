@@ -25,6 +25,8 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavE
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventEdit
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventSyncDelta
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteIcsSplit
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteImportCleanup
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteImportedEvent
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteVeventSeed
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceId
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteReplyScope
@@ -104,6 +106,13 @@ interface CalendarSyncRemoteSource {
     suspend fun splitIcs(icsData: String): RemoteIcsSplit
 
     /**
+     * Rewrite an event [splitIcs] gave so the app reads all of it and the server sends no invitation:
+     * drops the `RDATE`s of `VALUE=PERIOD` and the recurrence properties [cleanup] designates, and marks
+     * its `ORGANIZER` and `ATTENDEE`s `SCHEDULE-AGENT=CLIENT`. No network.
+     */
+    suspend fun prepareImportIcs(icsData: String, cleanup: RemoteImportCleanup): RemoteDavEvent
+
+    /**
      * Add — or replace — the VEVENT overriding the instance [recurrenceId] designates, inside the same
      * iCS as its master (RFC 5545 §3.8.4.4). Returns the whole resource reparsed (see [patchEventIcs]):
      * master, and every override including this one.
@@ -134,6 +143,13 @@ interface CalendarSyncRemoteSource {
     /** Create a new event. Returns the server-assigned URL + etag. */
     @Throws(CancellationException::class, CaldavBridgeException::class)
     suspend fun createEvent(credentials: DavAccount, calendarUrl: String, icsData: String): RemoteDavEventRef
+
+    /**
+     * Create an imported event at the URL its [uid] gives it, unless the calendar already holds a resource
+     * there or with that UID. Returns the event reparsed from [icsData].
+     */
+    @Throws(CancellationException::class, CaldavBridgeException::class)
+    suspend fun importEvent(credentials: DavAccount, calendarUrl: String, uid: String, icsData: String): RemoteImportedEvent
 
     /** Update an existing event (identified by its URL + etag for conflict detection). */
     @Throws(CancellationException::class, CaldavBridgeException::class)

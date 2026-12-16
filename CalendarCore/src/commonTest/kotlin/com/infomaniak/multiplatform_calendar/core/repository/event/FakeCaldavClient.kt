@@ -30,6 +30,8 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavE
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventEdit
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventSyncDelta
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteIcsSplit
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteImportCleanup
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteImportedEvent
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceChange
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceId
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteReplyScope
@@ -47,6 +49,9 @@ internal class FakeCaldavClient : CalendarSyncRemoteSource {
     var fetchFailure: Throwable? = null
     /** Thrown by the next updates, one per update, before they succeed again. */
     val updateFailures = ArrayDeque<Throwable>()
+    /** Thrown by the next creates, one per create, before they succeed again. */
+    val createFailures = ArrayDeque<Throwable>()
+    var onCreate: (suspend () -> Unit)? = null
     /** Thrown by the next deletes, one per delete, before they succeed again. */
     val deleteFailures = ArrayDeque<Throwable>()
     val updates = mutableListOf<Pair<String, String>>()
@@ -72,6 +77,14 @@ internal class FakeCaldavClient : CalendarSyncRemoteSource {
     var splitEvents: List<RemoteDavEvent> = emptyList()
     var splitDuplicateCount = 0
     var splitUnreadableCount = 0
+    val importCleanups = mutableListOf<RemoteImportCleanup>()
+    /** What preparing an import returns; null returns the split event holding the ICS. */
+    var prepareImport: ((icsData: String, cleanup: RemoteImportCleanup) -> RemoteDavEvent)? = null
+    private val preparedEvents = mutableMapOf<String, RemoteDavEvent>()
+    /** Makes an import find the event already in the calendar. */
+    var importFindsItExisting = false
+    /** What a successful import returns as created; null returns the prepared event. */
+    var importedEvent: RemoteDavEvent? = null
     val overrideUpserts = mutableListOf<Pair<RemoteRecurrenceId, RemoteEventEdit>>()
     val replies = mutableListOf<Reply>()
     /** Every write in the order it was issued, for the tests that care about which one lands first. */
@@ -115,6 +128,13 @@ internal class FakeCaldavClient : CalendarSyncRemoteSource {
     override suspend fun splitIcs(icsData: String): RemoteIcsSplit =
         RemoteIcsSplit(splitEvents, skippedDuplicateCount = splitDuplicateCount, unreadableCount = splitUnreadableCount)
 
+    override suspend fun prepareImportIcs(icsData: String, cleanup: RemoteImportCleanup): RemoteDavEvent {
+        importCleanups += cleanup
+        val prepared = prepareImport?.invoke(icsData, cleanup) ?: splitEvents.first { it.icsData == icsData }
+        preparedEvents[prepared.icsData] = prepared
+        return prepared
+    }
+
     override suspend fun upsertOverrideIcs(
         icsData: String,
         recurrenceId: RemoteRecurrenceId,
@@ -141,10 +161,22 @@ internal class FakeCaldavClient : CalendarSyncRemoteSource {
     }
 
     override suspend fun createEvent(credentials: DavAccount, calendarUrl: String, icsData: String): RemoteDavEventRef {
+        createFailures.removeFirstOrNull()?.let { throw it }
         creates += calendarUrl to icsData
+        onCreate?.invoke()
         calls += "create"
         writeCredentials += calendarUrl to credentials
         return createdRef
+    }
+
+    override suspend fun importEvent(credentials: DavAccount, calendarUrl: String, uid: String, icsData: String): RemoteImportedEvent {
+        createFailures.removeFirstOrNull()?.let { throw it }
+        creates += calendarUrl to icsData
+        onCreate?.invoke()
+        calls += "import"
+        writeCredentials += calendarUrl to credentials
+        if (importFindsItExisting) return RemoteImportedEvent.AlreadyExists
+        return RemoteImportedEvent.Created(ref = createdRef, event = importedEvent ?: preparedEvents.getValue(icsData))
     }
 
     override suspend fun updateEvent(credentials: DavAccount, eventUrl: String, etag: String, icsData: String): RemoteDavEventRef {

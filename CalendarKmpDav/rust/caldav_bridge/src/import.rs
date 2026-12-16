@@ -205,11 +205,11 @@ fn is_named(component: &parser::Component<'_>, name: &str) -> bool {
     component.name.as_str().eq_ignore_ascii_case(name)
 }
 
-fn property_name(line: &str) -> String {
+pub(crate) fn property_name(line: &str) -> String {
     line.split([';', ':']).next().unwrap_or_default().trim().to_ascii_uppercase()
 }
 
-fn push_folded_line(out: &mut String, line: &str) {
+pub(crate) fn push_folded_line(out: &mut String, line: &str) {
     let mut line_octets = 0;
     for character in line.chars() {
         if line_octets + character.len_utf8() > MAX_LINE_OCTETS {

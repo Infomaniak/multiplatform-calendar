@@ -8,6 +8,7 @@
 // - calendars  → calendar discovery
 // - events     → event fetch/create/update/delete + iCalendar parsing
 // - import     → splitting an imported iCalendar file into one resource per event
+// - import_write → preparing and creating an imported event
 //
 // Async & cancellation
 // --------------------
@@ -16,11 +17,11 @@
 // `suspend fun` bindings and drives the async work on its own Tokio runtime;
 // cancelling the calling coroutine drops the Rust future, which drops the
 // underlying reqwest request. Reads (discover/fetch/query/sync) are fully
-// cancellable. Writes (update-calendar/create-event/update-event/delete-event)
+// cancellable. Writes (update-calendar/create-event/import-event/update-event/delete-event)
 // are best-effort: cancellation after the request is dispatched leaves the
 // server-side outcome undefined, and callers must re-sync to reconcile.
 //
-// Pure-CPU exports (`patch_event_ics`, `build_event_ics`, `set_participation_status`, `split_ics`) stay synchronous.
+// Pure-CPU exports (`patch_event_ics`, `build_event_ics`, `set_participation_status`, `split_ics`, `prepare_import_ics`) stay synchronous.
 
 uniffi::setup_scaffolding!();
 
@@ -38,6 +39,7 @@ mod props;
 mod calendars;
 mod events;
 mod import;
+mod import_write;
 
 #[cfg(test)]
 mod alarms_tests;
@@ -51,6 +53,8 @@ mod classification_tests;
 mod events_tests;
 #[cfg(test)]
 mod import_tests;
+#[cfg(test)]
+mod import_write_tests;
 #[cfg(test)]
 mod meet_room_tests;
 #[cfg(test)]

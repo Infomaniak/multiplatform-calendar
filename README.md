@@ -296,6 +296,27 @@ letters, digits and `-`, no query, fragment or trailing slash. Surrounding space
 then sends the iTIP `REPLY` to the organizer. `AllOccurrences` updates the master and every override listing the user,
 `ThisOccurrence` updates the occurrence's override and creates it if needed, and `ThisAndFollowing` is rejected.
 
+### ICS import
+
+`EventContent` is what an iCalendar event says, whether stored or not: `Event` and `ImportableEvent` both implement it.
+`CalendarManager.parseIcs(ics, timeZone)` reads an iCalendar file into a `ParsedIcs`: its `ImportableEvent`s, one per
+`UID` (a recurring event and its overrides make one), sorted by start, each `alreadyImported` when an event with that
+`UID` is stored in any calendar. Each `VCALENDAR` is read on its own, with its properties and `VTIMEZONE`s. Only the
+first master of a `UID` is kept; it and the events that can't be read are counted in `skippedCount`, the unreadable ones
+also reported to Sentry. An unreadable file throws `CalendarSdkException`; a VEVENT without `UID`, or with an empty one,
+gets one. Each event is shown as it will be created: the recurrence properties the app can't read (an unreadable `RRULE`,
+`RDATE` or `EXDATE`, and every `RDATE` of `VALUE=PERIOD`) are dropped, the readable ones kept, and its `ORGANIZER` and
+`ATTENDEE`s are marked `SCHEDULE-AGENT=CLIENT` so the server sends no invitation. A `TZID` that is neither an IANA,
+Mozilla nor Windows name falls back to UTC, reported to Sentry, even when the file defines it in a `VTIMEZONE`.
+
+`CalendarManager.importEvents(events, calendarId)` creates them on the server (`UID` and `VTIMEZONE`s kept, `METHOD`
+dropped) at `<calendar>/<percent-encoded UID>.ics` with `If-None-Match: *`, and returns an `ImportResult` per event:
+`Imported`, `AlreadyImported` or `Failed`, one failure not stopping the others. An event is `AlreadyImported` when its
+`UID` is stored locally or the target calendar already holds it (`412`, or `403`/`409` with `no-uid-conflict`); a copy in
+another calendar not synced yet isn't detected. Once created on the server, an event is `Imported` even if storing it
+locally fails (reported to Sentry): the next sync brings it. Cancelling `importEvents` loses the results of the events
+already created; they come back with the next sync. The `UID` of every event is stored in the indexed `events.uid` column.
+
 ### Contacts permissions
 
 `:Contacts` reads the device contacts but never requests the permission itself: until access is granted, only the
@@ -393,11 +414,11 @@ request.
 
 - **Reads** (`discover`, `getEvents`, `getEventsInRange`, `syncCollection`,
   `getEventsByUrls`) are fully cancellable and safe to cancel at any time.
-- **Writes** (`updateCalendar`, `createEvent`, `updateEvent`, `deleteEvent`) are best-effort cancellable:
+- **Writes** (`updateCalendar`, `createEvent`, `importEvent`, `updateEvent`, `deleteEvent`) are best-effort cancellable:
   cancelling after the request has been dispatched to the server leaves the outcome
   **undefined** (the server may or may not have applied the change). Callers must
   re-sync to reconcile.
-- **Pure-CPU exports** (`patchEventIcs`, `buildEventIcs`, `setParticipationStatus`) stay synchronous and are
+- **Pure-CPU exports** (`patchEventIcs`, `buildEventIcs`, `setParticipationStatus`, `splitIcs`, `prepareImportIcs`) stay synchronous and are
   wrapped in `withContext(Dispatchers.Default)` inside `RustCaldavBridge` so they
   never block the caller's thread.
 

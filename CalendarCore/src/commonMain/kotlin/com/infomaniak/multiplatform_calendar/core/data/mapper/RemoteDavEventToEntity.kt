@@ -149,14 +149,21 @@ internal fun RemoteDavEvent.resolveRecurrence(): RecurrenceRule? {
 
 @Throws(RecurrenceDroppedException::class)
 context(_: CrashReport)
-internal fun RemoteDavEvent.resolveRecurrenceSet(): ResolvedRecurrence {
-    val form = content.dtStartForm()
-    return ResolvedRecurrence(
-        rule = resolveRecurrence(),
-        rDates = parseIcalDateValues(values = rDates, propertyName = "RDATE", form = form),
-        exDates = parseIcalDateValues(values = exDates, propertyName = "EXDATE", form = form),
-    )
-}
+internal fun RemoteDavEvent.resolveRecurrenceSet(): ResolvedRecurrence = ResolvedRecurrence(
+    rule = resolveRecurrence(),
+    rDates = resolveRDates(),
+    exDates = resolveExDates(),
+)
+
+@Throws(RecurrenceDroppedException::class)
+context(_: CrashReport)
+internal fun RemoteDavEvent.resolveRDates(values: List<RemoteIcalDateValue> = rDates): List<IcalDateValue> =
+    parseIcalDateValues(values = values, propertyName = "RDATE", form = content.dtStartForm())
+
+@Throws(RecurrenceDroppedException::class)
+context(_: CrashReport)
+internal fun RemoteDavEvent.resolveExDates(): List<IcalDateValue> =
+    parseIcalDateValues(values = exDates, propertyName = "EXDATE", form = content.dtStartForm())
 
 internal class RecurrenceDroppedException(val reason: String) : Exception(reason)
 

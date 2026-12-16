@@ -28,6 +28,7 @@ import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventWithRaw
 import com.infomaniak.multiplatform_calendar.core.data.local.projection.EventDotColorInRange
 import com.infomaniak.multiplatform_calendar.core.data.local.projection.EventSummaryInRange
 import com.infomaniak.multiplatform_calendar.core.data.local.relation.EventWithCalendarEntity
+import com.infomaniak.multiplatform_calendar.core.data.mapper.importCleanup
 import com.infomaniak.multiplatform_calendar.core.data.mapper.recurrenceRuleWithMatchingUntil
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toDomain
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toDomainEvent
@@ -35,6 +36,7 @@ import com.infomaniak.multiplatform_calendar.core.data.mapper.toDomainEventWithO
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toDomainWithAlarms
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toEditData
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toEntities
+import com.infomaniak.multiplatform_calendar.core.data.mapper.toImportableEvent
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toOccurrenceSlot
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toOverrideEdit
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toRemoteEdit
@@ -46,6 +48,8 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.Calendar
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.DotColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.AlarmListEdit
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.DateListEdit
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.ImportOutcome
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.ImportableEvent
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.MultiDayGrouping
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Event
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventDaySlice
@@ -60,6 +64,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventWithOv
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Location
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceTarget
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.ParsedIcs
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.ParticipationReply
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.ParticipationStatus
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.SeriesSplit
@@ -104,6 +109,7 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.CalendarSyncRemo
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.DavAccount
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavEvent
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavEventRef
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteImportedEvent
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceId
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteReplyScope
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteVeventSeed
@@ -117,6 +123,8 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -127,6 +135,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -154,6 +164,8 @@ internal class EventRepository(
     private val contactsLookup: ContactsLookup,
     private val bookableResourceLookup: BookableResourceLookup,
 ) {
+
+    private val importMutex = Mutex()
 
     /**
      * The visible masters of the window, each with the overrides redefining one of its instances.
@@ -742,6 +754,53 @@ internal class EventRepository(
      */
     suspend fun getIcs(occurrenceId: OccurrenceId): String? = eventDao.getRawIcs(occurrenceId.masterId)
 
+    /** The events [ics] holds, one per UID, sorted by start in [timeZone]; those it can't read are left out. */
+    suspend fun parseIcs(ics: String, timeZone: TimeZone): ParsedIcs {
+        val split = caldavClient.splitIcs(ics)
+        if (split.unreadableCount > 0) {
+            crashReport.capture(
+                message = "Skip unreadable imported events",
+                data = mapOf("count" to split.unreadableCount.toString()),
+                level = CrashReportLevel.Warning,
+            )
+        }
+        val existingUids = split.events.map { it.uid }.chunked(UID_LOOKUP_BATCH_SIZE).flatMapTo(mutableSetOf()) {
+            eventDao.getExistingUids(it)
+        }
+        val events = split.events.mapNotNull { event ->
+            currentCoroutineContext().ensureActive()
+            runCatching { prepareImport(event, alreadyImported = event.uid in existingUids) }
+                .cancellable()
+                .onFailure { crashReport.capture(message = "Skip imported event ${event.uid}", exception = it) }
+                .getOrNull()
+        }
+        val skippedCount = split.skippedDuplicateCount + split.unreadableCount + split.events.size - events.size
+        return ParsedIcs(events.sortedBy { it.timing.startInstant(timeZone) }, skippedCount)
+    }
+
+    private suspend fun prepareImport(event: RemoteDavEvent, alreadyImported: Boolean): ImportableEvent = with(crashReport) {
+        caldavClient.prepareImportIcs(event.icsData, event.importCleanup()).toImportableEvent(alreadyImported)
+    }
+
+    /**
+     * Create [event] in [calendarId], unless an event with its UID is stored by now or the calendar holds it.
+     * Once created on the server, it is imported even if storing it fails: the next sync brings it.
+     */
+    suspend fun importEvent(credentials: DavAccount, calendarId: CalendarId, event: ImportableEvent): ImportOutcome =
+        importMutex.withLock {
+            if (eventDao.getExistingUids(listOf(event.uid)).isNotEmpty()) return@withLock ImportOutcome.AlreadyImported
+            when (val imported = caldavClient.importEvent(credentials, calendarId.url, event.uid, event.icsData)) {
+                RemoteImportedEvent.AlreadyExists -> return@withLock ImportOutcome.AlreadyImported
+                is RemoteImportedEvent.Created -> {
+                    runCatching { persistWrite(credentials, calendarId, written = imported.event, ref = imported.ref) }
+                        .cancellable()
+                        .onFailure { crashReport.capture(message = "Store imported event ${event.uid}", exception = it) }
+                }
+            }
+            calendarDao.ensureCalendarVisible(calendarId)
+            ImportOutcome.Imported
+        }
+
     private suspend fun getStoredEditData(occurrenceId: OccurrenceId): EventEditData? {
         val entity = eventDao.getEvent(occurrenceId.masterId) ?: return null
         if (occurrenceId !is OccurrenceId.Recurrence) return entity.toEditData()
@@ -1281,6 +1340,7 @@ internal class EventRepository(
 
     companion object {
         private val EVENTS_FLOW_DEBOUNCE = 100.milliseconds
+        private const val UID_LOOKUP_BATCH_SIZE = 500
     }
 }
 

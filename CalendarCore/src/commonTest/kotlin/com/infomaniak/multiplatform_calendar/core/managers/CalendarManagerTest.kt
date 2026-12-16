@@ -38,6 +38,8 @@ import com.infomaniak.multiplatform_calendar.core.localization.meetRoomDescripti
 import com.infomaniak.multiplatform_calendar.core.data.repository.AccountRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.CalendarRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.EventRepository
+import com.infomaniak.multiplatform_calendar.core.data.repository.SyncedSettingsRepository
+import com.infomaniak.multiplatform_calendar.core.data.remote.SyncedSettingsRemoteDataSource
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.ImportOutcome
 import com.infomaniak.multiplatform_calendar.core.managers.utils.SdkCaller
@@ -471,6 +473,12 @@ class CalendarManagerTest : RobolectricTestsBase() {
                 sdkCaller = sdkCaller,
                 httpClient = HttpClient(MockEngine { error("The network must not be called in this test") }),
                 crashReport = NoOpCrashReport,
+            ),
+            syncedSettingsRepository = SyncedSettingsRepository(
+                settingsDao = database.settingsDao(),
+                remoteDataSource = SyncedSettingsRemoteDataSource(
+                    HttpClient(MockEngine { error("The network must not be called in this test") }),
+                ),
             ),
             sdkCaller = sdkCaller,
             syncCoordinator = SyncCoordinator(),

@@ -19,11 +19,18 @@ package com.infomaniak.multiplatform_calendar.core.managers
 
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toLog
 import com.infomaniak.multiplatform_calendar.core.data.repository.AccountRepository
+import com.infomaniak.multiplatform_calendar.core.data.repository.CalendarRepository
+import com.infomaniak.multiplatform_calendar.core.data.repository.MAX_DEFAULT_REMINDERS
 import com.infomaniak.multiplatform_calendar.core.data.repository.SettingsRepository
+import com.infomaniak.multiplatform_calendar.core.data.repository.SyncedSettingsRepository
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.toLog
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.AlarmTrigger
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.EventAlarm
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.TriggerRelation
 import com.infomaniak.multiplatform_calendar.core.domain.model.exceptions.CalendarSdkException
 import com.infomaniak.multiplatform_calendar.core.domain.model.settings.CalendarNotificationSettings
+import com.infomaniak.multiplatform_calendar.core.domain.model.settings.DefaultReminder
 import com.infomaniak.multiplatform_calendar.core.domain.model.settings.NotificationTopic
 import com.infomaniak.multiplatform_calendar.core.managers.utils.SdkCaller
 import com.infomaniak.multiplatform_core.account.domain.model.AccountId
@@ -33,8 +40,10 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -46,6 +55,8 @@ import kotlin.coroutines.cancellation.CancellationException
 @Inject
 public class SettingsManager internal constructor(
     private val accountRepository: AccountRepository,
+    private val calendarRepository: CalendarRepository,
+    private val syncedSettingsRepository: SyncedSettingsRepository,
     private val settingsRepository: SettingsRepository,
     private val sdkCaller: SdkCaller,
 ) {
@@ -100,4 +111,45 @@ public class SettingsManager internal constructor(
             settingsRepository.setCalendarNotificationTopicEnabled(calendarId, topic, enabled)
         }
     }
+
+    public fun observeDefaultReminders(accountId: AccountId): Flow<List<DefaultReminder>> {
+        return sdkCaller.flow(operation = "observe default reminders", accountId.toLog()) {
+            syncedSettingsRepository.observeDefaultReminders(accountId)
+        }
+    }
+
+    /**
+     * @throws IllegalArgumentException on an action other than display or email, an offset that is negative, not whole
+     * minutes or beyond `Int` minutes, or more than 5 reminders counting those hidden from [observeDefaultReminders].
+     */
+    @Throws(CancellationException::class, IllegalArgumentException::class, CalendarSdkException::class)
+    public suspend fun setDefaultReminders(accountId: AccountId, reminders: List<DefaultReminder>): Unit =
+        withContext(Dispatchers.Default) {
+            syncedSettingsRepository.validateReminders(reminders)
+            val isWithinLimit = sdkCaller(operation = "set default reminders", accountId.toLog()) {
+                syncedSettingsRepository.setDefaultReminders(accountId, reminders)
+            }
+            require(isWithinLimit) { "At most $MAX_DEFAULT_REMINDERS default reminders, counting those hidden from observeDefaultReminders" }
+        }
+
+    /** Without [EventAlarm.id]: they are not alarms of an event yet. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    public fun observeDefaultAlarms(calendarId: CalendarId): Flow<List<EventAlarm>> {
+        return sdkCaller.flow(operation = "observe default alarms", calendarId.toLog()) {
+            calendarRepository.observeCalendar(calendarId)
+                .map { it?.accountId }
+                .distinctUntilChanged()
+                .flatMapLatest { accountId ->
+                    accountId
+                        ?.let(syncedSettingsRepository::observeDefaultReminders)
+                        ?.map { reminders -> reminders.map(::toEventAlarm) }
+                        ?: flowOf(emptyList())
+                }
+        }
+    }
+
+    private fun toEventAlarm(reminder: DefaultReminder): EventAlarm = EventAlarm(
+        action = reminder.action,
+        trigger = AlarmTrigger.Relative(offset = -reminder.offset, relatedTo = TriggerRelation.Start),
+    )
 }

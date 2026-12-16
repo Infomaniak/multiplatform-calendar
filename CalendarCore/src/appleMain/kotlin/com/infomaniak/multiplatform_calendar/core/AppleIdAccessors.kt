@@ -23,6 +23,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.Event
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventSummary
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Location
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.UpcomingAlarm
+import com.infomaniak.multiplatform_calendar.core.domain.model.settings.DefaultReminder
 
 /**
  * Apple-only accessors that expose the underlying values of the `value class` ids as plain types.
@@ -65,3 +66,5 @@ public val Location.BookableRoom.uuidValue: String get() = uuid.value
 
 /** Identity of one alarm firing, to diff two consecutive lists of them. */
 public val UpcomingAlarm.idValue: String get() = id.value
+
+public val DefaultReminder.idValue: String? get() = id?.value

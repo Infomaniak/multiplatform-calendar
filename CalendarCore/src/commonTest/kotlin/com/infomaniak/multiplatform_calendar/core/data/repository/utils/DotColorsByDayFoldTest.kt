@@ -48,6 +48,22 @@ class DotColorsByDayFoldTest {
     private val green = 0xFF43A047.toInt()
 
     @Test
+    fun subdailyRuleRespectsExcludedFirstCandidateWithinDay() = runTest {
+        val first = LocalDateTime(2026, 6, 15, 8, 0)
+        val master = row(eventId = "event://minute", calendarColor = blue, startHour = 8, endHour = 9)
+            .copy(
+                rrule = RecurrenceRule(freq = Frequency.Minutely, occurrenceCount = 2),
+                exDates = listOf(IcalDateValue.Zoned(first.toInstant(utc), utc.id)),
+            )
+        val result = listOf(master).foldToDailyDotColors(
+            rangeStart = dayStart.toInstant(utc),
+            rangeEnd = dayEnd.toInstant(utc),
+            timeZone = utc,
+        )
+        assertEquals(listOf(blue), result.sourceColorsOn(dayStart))
+    }
+
+    @Test
     fun foldToDailyDotColors_ordersColorsByPerDayEventSort_notInputOrder() = runTest {
         val rows = listOf(
             row(eventId = "event://blue-09", calendarId = "calendar://blue", calendarColor = blue, startHour = 9, endHour = 10),

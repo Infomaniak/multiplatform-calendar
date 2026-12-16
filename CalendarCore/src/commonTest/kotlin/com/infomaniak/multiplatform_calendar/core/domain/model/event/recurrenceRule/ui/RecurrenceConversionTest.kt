@@ -59,7 +59,10 @@ class RecurrenceConversionTest {
 
     @Test
     fun noRecurrenceIsNullInBothDirections() {
-        assertEquals(UiRecurrence.None, (null as RecurrenceRule?).toUiRecurrence(allDay()))
+        val timing = allDay()
+
+        assertEquals(UiRecurrence.None, timing.uiRecurrence)
+        assertNull(UiRecurrence.None.toRecurrenceRule(timing))
     }
 
     @Test

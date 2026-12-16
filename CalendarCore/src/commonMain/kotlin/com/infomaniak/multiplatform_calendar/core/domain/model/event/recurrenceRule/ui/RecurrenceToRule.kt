@@ -32,13 +32,13 @@ import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlin.time.Duration.Companion.seconds
 
-/** Converts a UI recurrence option into a [RecurrenceRule]. */
+/** Converts a UI recurrence option into a [RecurrenceRule], or null when recurrence is disabled. */
 @Throws(IllegalArgumentException::class)
-public fun UiRecurrence.toRecurrenceRule(timing: EventTiming): RecurrenceRule = when (this) {
+public fun UiRecurrence.toRecurrenceRule(timing: EventTiming): RecurrenceRule? = when (this) {
     is UiRecurrence.Preset -> type.toRecurrenceRule(timing)
     is UiRecurrence.Custom -> value.toRecurrenceRule(timing)
     is UiRecurrence.Unsupported -> original
-    UiRecurrence.None -> throw IllegalArgumentException("Cannot convert UiRecurrence.None to RecurrenceRule")
+    UiRecurrence.None -> null
 }
 
 /** Converts a preset recurrence option into a [RecurrenceRule]. */

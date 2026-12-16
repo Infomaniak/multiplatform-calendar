@@ -201,6 +201,22 @@ class RecurrenceConversionTest {
     }
 
     @Test
+    fun zonedUntilOnDstGapDateExcludesNextDayAndRoundTrips() {
+        val zone = TimeZone.of("America/Nuuk")
+        val timing = EventTiming(
+            EventBounds.Zoned(
+                ZonedWallClock(LocalDateTime(2027, 3, 20, 0, 30), zone),
+                ZonedWallClock(LocalDateTime(2027, 3, 20, 1, 30), zone),
+            ),
+        )
+        val simple = SimpleRecurrence(pattern = RecurrencePattern.Daily, end = RecurrenceEnd.OnDate(LocalDate(2027, 3, 27)))
+        val rule = simple.toRecurrenceRule(timing)
+        val until = (rule.until as RecurrenceUntil.DateTimeUtc).instant
+        assertTrue(until < LocalDateTime(2027, 3, 28, 0, 30).toInstant(zone))
+        assertEquals(UiRecurrence.Custom(simple), rule.toUiRecurrence(timing))
+    }
+
+    @Test
     fun validatesAllUserInputs() {
         val timing = allDay()
         assertFailsWith<IllegalArgumentException> { SimpleRecurrence(0, RecurrencePattern.Daily).toRecurrenceRule(timing) }

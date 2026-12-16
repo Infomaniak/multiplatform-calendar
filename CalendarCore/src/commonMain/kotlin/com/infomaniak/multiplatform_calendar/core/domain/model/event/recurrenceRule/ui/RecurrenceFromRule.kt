@@ -33,6 +33,8 @@ public sealed interface UiRecurrence {
     public data class Unsupported(val original: RecurrenceRule) : UiRecurrence
 }
 
+public val EventTiming.uiRecurrence: UiRecurrence
+    inline get() = recurrenceRule.toUiRecurrence(this)
 /** Converts supported rules without losing uncommon RFC fields or UNTIL semantics. */
 public fun RecurrenceRule?.toUiRecurrence(timing: EventTiming): UiRecurrence {
     if (this == null) return UiRecurrence.None

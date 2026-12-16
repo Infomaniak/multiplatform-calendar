@@ -19,6 +19,7 @@ package com.infomaniak.multiplatform_calendar.core.domain.recurrence
 
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventBounds
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventTiming
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.exclusiveEnd
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
@@ -79,7 +80,7 @@ internal class MasterTiming private constructor(
                     endZone = defaultZone,
                     isAllDay = true,
                     nominalDuration = nominalDuration,
-                    allDaySpanDays = bounds.start.daysUntil(bounds.end),
+                    allDaySpanDays = bounds.start.daysUntil(bounds.exclusiveEnd),
                 )
                 is EventBounds.Floating -> MasterTiming(
                     startZone = defaultZone,

@@ -658,7 +658,6 @@ class OccurrenceResolutionTest {
             title = "Test",
             timing = allDayTiming(
                 start = LocalDate(2026, 1, 1),
-                end = LocalDate(2026, 1, 2),
                 recurrenceRule = rule,
             ),
         ),

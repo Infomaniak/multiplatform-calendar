@@ -23,11 +23,13 @@ import com.infomaniak.multiplatform_calendar.core.utils.ColorComputation
 import com.infomaniak.multiplatform_calendar.core.utils.assertCancels
 import com.infomaniak.multiplatform_core.account.domain.model.AccountId
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
+import kotlinx.datetime.minus
 import kotlinx.datetime.toInstant
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -638,7 +640,7 @@ class EventDaySliceTest {
     )
 
     private fun allDay(start: LocalDate, endExclusive: LocalDate, id: String = "event://test") = eventOf(
-        allDayTiming(start = start, end = endExclusive),
+        allDayTiming(start = start, endInclusive = endExclusive.minus(1, DateTimeUnit.DAY)),
         id = id,
     )
 

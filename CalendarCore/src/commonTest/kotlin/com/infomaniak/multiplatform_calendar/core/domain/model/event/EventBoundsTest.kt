@@ -24,6 +24,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.time.Instant
 
 class EventBoundsTest {
@@ -69,7 +70,7 @@ class EventBoundsTest {
 
     @Test
     fun allDay_spansWholeDaysOfTheReaderZone() {
-        val bounds = EventBounds.AllDay(LocalDate(2026, 6, 15), LocalDate(2026, 6, 17))
+        val bounds = EventBounds.AllDay(LocalDate(2026, 6, 15), LocalDate(2026, 6, 16))
 
         assertEquals(LocalDateTime(2026, 6, 15, 0, 0), bounds.startIn(NEW_YORK))
         assertEquals(LocalDateTime(2026, 6, 17, 0, 0), bounds.endIn(NEW_YORK))
@@ -82,8 +83,8 @@ class EventBoundsTest {
         val end = LocalDateTime(2026, 7, 2, 10, 0)
 
         assertEquals(
-            EventBounds.AllDay(LocalDate(2026, 7, 1), LocalDate(2026, 7, 2)),
-            EventBounds.AllDay(LocalDate(2026, 6, 15), LocalDate(2026, 6, 16)).movedTo(start, end),
+            EventBounds.AllDay(LocalDate(2026, 7, 1), LocalDate(2026, 7, 1)),
+            EventBounds.AllDay(LocalDate(2026, 6, 15), LocalDate(2026, 6, 15)).movedTo(start, end),
         )
         assertEquals(
             EventBounds.Floating(start, end),
@@ -100,7 +101,7 @@ class EventBoundsTest {
 
     @Test
     fun eventTiming_isAllDay_followsItsBounds() {
-        assertEquals(true, allDayTiming(LocalDate(2026, 6, 15), LocalDate(2026, 6, 16)).isAllDay)
+        assertEquals(true, allDayTiming(LocalDate(2026, 6, 15)).isAllDay)
         assertEquals(false, floatingTiming(START, END).isAllDay)
     }
 
@@ -122,7 +123,30 @@ class EventBoundsTest {
     fun eventBounds_allDay_ignoresZones() {
         val bounds = eventBounds(START, END, startZone = PARIS, endZone = PARIS, isAllDay = true)
 
-        assertEquals(EventBounds.AllDay(START.date, END.date), bounds)
+        assertEquals(EventBounds.AllDay(START.date, START.date), bounds)
+    }
+
+    @Test
+    fun allDayBounds_convertsTheExclusiveDtEndToTheLastDay() {
+        assertEquals(
+            EventBounds.AllDay(LocalDate(2026, 12, 16), LocalDate(2026, 12, 17)),
+            allDayBounds(LocalDate(2026, 12, 16), exclusiveEnd = LocalDate(2026, 12, 18)),
+        )
+    }
+
+    @Test
+    fun allDayBounds_endingOnOrBeforeItsStart_lastsItsFirstDay() {
+        val start = LocalDate(2026, 12, 16)
+
+        assertEquals(EventBounds.AllDay(start, start), allDayBounds(start, exclusiveEnd = start))
+        assertEquals(EventBounds.AllDay(start, start), allDayBounds(start, exclusiveEnd = LocalDate(2026, 12, 10)))
+    }
+
+    @Test
+    fun allDay_endingBeforeItsStart_isRejected() {
+        assertFailsWith<IllegalArgumentException> {
+            EventBounds.AllDay(LocalDate(2026, 12, 16), endInclusive = LocalDate(2026, 12, 15))
+        }
     }
 
     private companion object {

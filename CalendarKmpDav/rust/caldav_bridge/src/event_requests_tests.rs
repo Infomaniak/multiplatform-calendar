@@ -3,7 +3,8 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 use crate::error::CaldavError;
 use crate::events::{create_event, delete_event, update_event};
-use crate::models::DavAccount;
+use crate::import_write::import_event;
+use crate::models::{DavAccount, ImportedEvent};
 
 const ICS: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//tests//EN\r\nBEGIN:VEVENT\r\nUID:test\r\nDTSTAMP:20260916T120000Z\r\nDTSTART:20260916T120000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 
@@ -143,4 +144,16 @@ async fn delete_reports_a_failed_precondition() {
 
     server.await.unwrap();
     assert_http_status(412, result);
+}
+
+#[tokio::test]
+async fn import_never_notifies_and_reports_a_resource_already_there() {
+    let (account, base_url, server) = serve_once("412 Precondition Failed", "").await;
+
+    let imported = import_event(account, &format!("{base_url}calendar/"), "test", ICS).await.unwrap();
+
+    let request = server.await.unwrap();
+    assert_eq!(Some("*"), request.header("If-None-Match"));
+    assert_eq!(Some("false"), request.header("X-Infomaniak-Notify-Attendees"));
+    assert!(matches!(imported, ImportedEvent::AlreadyExists));
 }

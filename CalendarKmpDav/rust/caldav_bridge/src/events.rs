@@ -3,7 +3,7 @@
 use icalendar::{Calendar, CalendarComponent, Component, Property};
 use icalendar::parser::{self, read_calendar, unfold};
 use http::header::{self, HeaderMap, HeaderValue};
-use http::{Method, Uri};
+use http::{Method, Response, Uri};
 use std::collections::HashSet;
 use fast_dav_rs::caldav::{validate_icalendar, ICAL_CONTENT_TYPE};
 use fast_dav_rs::webdav::normalize_etag;
@@ -1093,6 +1093,19 @@ fn strong_etag_value(context: &str, etag: &str) -> Result<HeaderValue, CaldavErr
     HeaderValue::from_str(&format!("\"{etag}\"")).map_err(|error| bridge_error(context, error))
 }
 
+pub(crate) async fn send_event_put(
+    account: &DavAccount,
+    context: &str,
+    path: &str,
+    headers: HeaderMap,
+    ics_data: &str,
+) -> Result<Response<bytes::Bytes>, CaldavError> {
+    let cli = client(account)?;
+    let body = bytes::Bytes::from(ics_data.as_bytes().to_vec());
+    cli.send(Method::PUT, path, headers, Some(body), None)
+        .await.map_err(|error| map_fast_dav_error(context, error))
+}
+
 async fn put_event(
     account: &DavAccount,
     context: &str,
@@ -1101,12 +1114,8 @@ async fn put_event(
     precondition: PutPrecondition<'_>,
     notify_attendees: bool,
 ) -> Result<String, CaldavError> {
-    let cli = client(account)?;
     let headers = event_put_headers(context, ics_data, precondition, notify_attendees)?;
-    let body = bytes::Bytes::from(ics_data.as_bytes().to_vec());
-
-    let resp = cli.send(Method::PUT, path, headers, Some(body), None)
-        .await.map_err(|error| map_fast_dav_error(context, error))?;
+    let resp = send_event_put(account, context, path, headers, ics_data).await?;
     ensure_success(context, &resp)?;
     let etag = resp.headers()
         .get("etag")

@@ -293,7 +293,8 @@ letters, digits and `-`, no query, fragment or trailing slash. Surrounding space
 
 Creating or editing an event sends `X-Infomaniak-Notify-Attendees` with the `notifyAttendees` parameter of
 `CalendarManager.createEvent` / `updateEvent`, telling the server whether to email the attendees about it. Moving an
-event to another calendar sends it on the deletion of the original too. Deletions and invitation replies always notify.
+event to another calendar sends it on the deletion of the original too. Imported events never notify; deletions and
+invitation replies always do.
 
 ### Invitation replies
 

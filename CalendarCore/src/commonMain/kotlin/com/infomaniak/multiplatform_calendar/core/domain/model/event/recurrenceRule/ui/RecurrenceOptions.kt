@@ -42,6 +42,3 @@ public val EventTiming.recurrenceStartDate: LocalDate
         is EventBounds.Floating -> value.start.date
         is EventBounds.Zoned -> value.start.wallClock.date
     }
-
-public fun EventTiming.monthlyRecurrenceOptions(): List<MonthlyMode> = recurrenceStartDate.monthlyRecurrenceOptions()
-public fun EventTiming.yearlyRecurrenceOptions(): List<YearlyMode> = recurrenceStartDate.yearlyRecurrenceOptions()

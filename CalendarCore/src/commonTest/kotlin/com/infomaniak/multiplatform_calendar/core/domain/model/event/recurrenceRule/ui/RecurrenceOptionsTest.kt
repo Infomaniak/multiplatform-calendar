@@ -86,7 +86,7 @@ class RecurrenceOptionsTest {
         val start = ZonedWallClock(LocalDateTime(2026, 12, 21, 0, 30), TimeZone.of("Pacific/Auckland"))
         val timing = EventTiming(EventBounds.Zoned(start, ZonedWallClock(LocalDateTime(2026, 12, 21, 1, 30), start.timeZone)))
         assertEquals(LocalDate(2026, 12, 21), timing.recurrenceStartDate)
-        assertEquals(YearlyMode.FixedDate(Month.DECEMBER, 21), timing.yearlyRecurrenceOptions().first())
+        assertEquals(YearlyMode.FixedDate(Month.DECEMBER, 21), timing.recurrenceStartDate.yearlyRecurrenceOptions().first())
     }
 
     @Test

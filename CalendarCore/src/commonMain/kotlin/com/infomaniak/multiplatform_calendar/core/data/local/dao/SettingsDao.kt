@@ -25,6 +25,7 @@ import androidx.room3.Transaction
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.AccountSettingsEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.CalendarDisabledNotificationTopicEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.CalendarSettingsEntity
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.DefaultReminderEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.relation.CalendarNotificationSettingsWithTopics
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_core.account.domain.model.AccountId
@@ -77,4 +78,22 @@ internal interface SettingsDao {
 
     @Query("UPDATE calendar_settings SET notificationsEnabled = :enabled WHERE calendarId = :calendarId")
     suspend fun updateCalendarNotificationsEnabled(calendarId: CalendarId, enabled: Boolean)
+
+    @Query("SELECT * FROM default_reminder WHERE accountId = :accountId ORDER BY position")
+    fun observeDefaultReminders(accountId: AccountId): Flow<List<DefaultReminderEntity>>
+
+    @Query("SELECT * FROM default_reminder WHERE accountId = :accountId ORDER BY position")
+    suspend fun getDefaultReminders(accountId: AccountId): List<DefaultReminderEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDefaultReminders(reminders: List<DefaultReminderEntity>)
+
+    @Query("DELETE FROM default_reminder WHERE accountId = :accountId")
+    suspend fun deleteDefaultReminders(accountId: AccountId)
+
+    @Transaction
+    suspend fun replaceDefaultReminders(accountId: AccountId, reminders: List<DefaultReminderEntity>) {
+        deleteDefaultReminders(accountId)
+        insertDefaultReminders(reminders)
+    }
 }

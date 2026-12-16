@@ -31,8 +31,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNamingStrategy
 
 /**
- * Creates an [HttpClient] for an Infomaniak API reached at `https://[host]/[basePath]`, exchanging snake_case JSON.
- * By default, all clients share one platform [engine] (OkHttp on Android, Darwin on Apple), hence one connection pool.
+ * Creates an [HttpClient] for an Infomaniak API reached at `https://[host]/[basePath]`, exchanging snake_case JSON
+ * by default. By default, all clients share one platform [engine] (OkHttp on Android, Darwin on Apple), hence one
+ * connection pool.
  */
 @OptIn(ExperimentalSerializationApi::class)
 public fun createHttpClient(
@@ -40,17 +41,13 @@ public fun createHttpClient(
     basePath: String,
     networkSettings: NetworkSettings,
     engine: HttpClientEngine = sharedHttpEngine,
+    json: Json = snakeCaseJson,
 ): HttpClient = HttpClient(engine) {
     install(UserAgent) {
         agent = networkSettings.userAgent
     }
     install(ContentNegotiation) {
-        json(
-            Json(DefaultJson) {
-                ignoreUnknownKeys = true
-                namingStrategy = JsonNamingStrategy.SnakeCase
-            },
-        )
+        json(json)
     }
     defaultRequest {
         url {
@@ -59,4 +56,10 @@ public fun createHttpClient(
             path(basePath)
         }
     }
+}
+
+@OptIn(ExperimentalSerializationApi::class)
+private val snakeCaseJson: Json = Json(DefaultJson) {
+    ignoreUnknownKeys = true
+    namingStrategy = JsonNamingStrategy.SnakeCase
 }

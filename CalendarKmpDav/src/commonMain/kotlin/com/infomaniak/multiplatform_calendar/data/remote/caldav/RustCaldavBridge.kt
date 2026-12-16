@@ -230,9 +230,10 @@ internal class RustCaldavBridge(
         credentials: DavAccount,
         calendarUrl: String,
         icsData: String,
+        notifyAttendees: Boolean,
     ): RemoteDavEventRef {
         try {
-            val result = rustCreateEvent(account = credentials.toRust(), calendarUrl, icsData)
+            val result = rustCreateEvent(account = credentials.toRust(), calendarUrl, icsData, notifyAttendees)
             return RemoteDavEventRef(url = result.href, etag = result.etag)
         } catch (e: CaldavException) {
             throw e.toCaldavBridgeException("createEvent")
@@ -244,18 +245,19 @@ internal class RustCaldavBridge(
         eventUrl: String,
         etag: String,
         icsData: String,
+        notifyAttendees: Boolean,
     ): RemoteDavEventRef {
         try {
-            val result = rustUpdateEvent(account = credentials.toRust(), eventUrl, etag, icsData)
+            val result = rustUpdateEvent(account = credentials.toRust(), eventUrl, etag, icsData, notifyAttendees)
             return RemoteDavEventRef(url = result.href, etag = result.etag)
         } catch (e: CaldavException) {
             throw e.toCaldavBridgeException("updateEvent")
         }
     }
 
-    override suspend fun deleteEvent(credentials: DavAccount, eventUrl: String, etag: String) {
+    override suspend fun deleteEvent(credentials: DavAccount, eventUrl: String, etag: String, notifyAttendees: Boolean) {
         try {
-            rustDeleteEvent(account = credentials.toRust(), eventUrl, etag)
+            rustDeleteEvent(account = credentials.toRust(), eventUrl, etag, notifyAttendees)
         } catch (e: CaldavException) {
             throw e.toCaldavBridgeException("deleteEvent")
         }

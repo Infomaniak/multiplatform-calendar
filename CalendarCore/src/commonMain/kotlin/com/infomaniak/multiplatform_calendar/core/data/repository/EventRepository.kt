@@ -373,7 +373,7 @@ internal class EventRepository(
     suspend fun createEvent(credentials: DavAccount, data: EventEditData): OccurrenceId {
         val now = Clock.System.now().toICalUtcDateTime()
         val built = caldavClient.buildEventIcs(data.toRemoteEdit(stamp = now, previous = null))
-        val ref = caldavClient.createEvent(credentials, data.calendarId.url, built.icsData)
+        val ref = caldavClient.createEvent(credentials, data.calendarId.url, built.icsData, notifyAttendees = true)
         val eventId = persistWrite(credentials, data.calendarId, written = built, ref = ref)
         // Update the calendar visibility if the event is created in a hidden calendar.
         calendarDao.ensureCalendarVisible(data.calendarId)
@@ -685,7 +685,7 @@ internal class EventRepository(
         val resource = carryOverridesInto(built, carried, tail, tailAlarms, stamp, source)
         val calendarId = tail.data.calendarId
 
-        val ref = caldavClient.createEvent(credentials, calendarUrl = calendarId.url, resource.icsData)
+        val ref = caldavClient.createEvent(credentials, calendarUrl = calendarId.url, resource.icsData, notifyAttendees = true)
         return persistWrite(credentials, calendarId, written = resource, ref = ref)
     }
 
@@ -1180,6 +1180,7 @@ internal class EventRepository(
             eventUrl = eventId.url,
             etag = etag,
             icsData = icsData,
+            notifyAttendees = true,
         )
     }
 
@@ -1188,6 +1189,7 @@ internal class EventRepository(
             credentials = credentials,
             eventUrl = eventId.url,
             etag = etag,
+            notifyAttendees = true,
         )
     }
 
@@ -1254,7 +1256,7 @@ internal class EventRepository(
         data: EventEditData,
         patched: RemoteDavEvent,
     ): EventId {
-        val ref = caldavClient.createEvent(destinationCredentials, data.calendarId.url, patched.icsData)
+        val ref = caldavClient.createEvent(destinationCredentials, data.calendarId.url, patched.icsData, notifyAttendees = true)
         val eventId = persistWrite(destinationCredentials, data.calendarId, written = patched, ref = ref)
         deleteEventRemoteAndLocal(sourceCredentials, entity.id, entity.etag)
         return eventId

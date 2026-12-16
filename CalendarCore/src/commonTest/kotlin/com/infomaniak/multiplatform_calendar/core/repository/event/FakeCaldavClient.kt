@@ -160,7 +160,12 @@ internal class FakeCaldavClient : CalendarSyncRemoteSource {
         return patchedEvent
     }
 
-    override suspend fun createEvent(credentials: DavAccount, calendarUrl: String, icsData: String): RemoteDavEventRef {
+    override suspend fun createEvent(
+        credentials: DavAccount,
+        calendarUrl: String,
+        icsData: String,
+        notifyAttendees: Boolean,
+    ): RemoteDavEventRef {
         createFailures.removeFirstOrNull()?.let { throw it }
         creates += calendarUrl to icsData
         onCreate?.invoke()
@@ -179,14 +184,20 @@ internal class FakeCaldavClient : CalendarSyncRemoteSource {
         return RemoteImportedEvent.Created(ref = createdRef, event = importedEvent ?: preparedEvents.getValue(icsData))
     }
 
-    override suspend fun updateEvent(credentials: DavAccount, eventUrl: String, etag: String, icsData: String): RemoteDavEventRef {
+    override suspend fun updateEvent(
+        credentials: DavAccount,
+        eventUrl: String,
+        etag: String,
+        icsData: String,
+        notifyAttendees: Boolean,
+    ): RemoteDavEventRef {
         writeCredentials += eventUrl to credentials
         updates += etag to icsData
         updateFailures.removeFirstOrNull()?.let { throw it }
         return RemoteDavEventRef(url = eventUrl, etag = updatedEtag ?: etag)
     }
 
-    override suspend fun deleteEvent(credentials: DavAccount, eventUrl: String, etag: String) {
+    override suspend fun deleteEvent(credentials: DavAccount, eventUrl: String, etag: String, notifyAttendees: Boolean) {
         deletes += eventUrl to etag
         writeCredentials += eventUrl to credentials
         deleteFailures.removeFirstOrNull()?.let { throw it }

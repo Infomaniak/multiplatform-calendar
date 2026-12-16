@@ -63,7 +63,7 @@ class EventTimingToResourceAvailabilityQueryTest {
     fun allDayTiming_spansWholeDaysInDefaultZone() {
         val start = LocalDate(2026, 6, 15)
         val end = LocalDate(2026, 6, 16)
-        val query = allDayTiming(start, end).toResourceAvailabilityQuery(defaultZone = paris)
+        val query = allDayTiming(start).toResourceAvailabilityQuery(defaultZone = paris)
 
         assertEquals(
             expected = ResourceAvailabilityQuery(start.atStartOfDayIn(paris), end.atStartOfDayIn(paris), paris, rrule = null),

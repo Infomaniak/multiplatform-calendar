@@ -27,6 +27,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.AlarmListEd
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Classification
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.DateListEdit
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventBounds
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.exclusiveEnd
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventEditData
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventTiming
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Location
@@ -388,7 +389,7 @@ private data class IcalValue(val value: String, val tzid: String? = null)
 private fun EventBounds.icalStart(): IcalValue = icalStartAt(startWallClock)
 
 private fun EventBounds.icalEnd(): IcalValue = when (this) {
-    is EventBounds.AllDay -> IcalValue(end.toICalDate())
+    is EventBounds.AllDay -> IcalValue(exclusiveEnd.toICalDate())
     is EventBounds.Floating -> IcalValue(end.toICalLocalDateTime())
     is EventBounds.Zoned -> end.toIcal()
 }

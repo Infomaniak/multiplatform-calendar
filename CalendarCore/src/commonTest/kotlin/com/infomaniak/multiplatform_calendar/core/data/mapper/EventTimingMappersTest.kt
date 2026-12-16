@@ -44,7 +44,7 @@ class EventTimingMappersTest {
 
     @Test
     fun toEntity_allDay_anchorsEpochInUtcRegardlessOfDeviceZone() {
-        val entity = allDayTiming(start = LocalDate(2026, 6, 15), end = LocalDate(2026, 6, 16)).toEntity()
+        val entity = allDayTiming(start = LocalDate(2026, 6, 15)).toEntity()
 
         assertEquals(LocalDateTime(2026, 6, 15, 0, 0).toInstant(TimeZone.UTC).toEpochMilliseconds(), entity.dtStartInstantMs)
         assertEquals(LocalDateTime(2026, 6, 16, 0, 0).toInstant(TimeZone.UTC).toEpochMilliseconds(), entity.dtEndInstantMs)
@@ -149,7 +149,7 @@ class EventTimingMappersTest {
             isAllDay = true,
         ).toDomain()
 
-        assertEquals(EventBounds.AllDay(LocalDate(2026, 6, 15), LocalDate(2026, 6, 16)), domain.bounds)
+        assertEquals(EventBounds.AllDay(LocalDate(2026, 6, 15), LocalDate(2026, 6, 15)), domain.bounds)
         assertEquals(true, domain.isAllDay)
     }
 

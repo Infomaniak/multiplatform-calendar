@@ -39,6 +39,7 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.YearMonth
 import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -173,7 +174,7 @@ class MonthEventsGroupingTest {
         eventOf(zonedTiming(start = start, end = end, zone = TimeZone.UTC), id)
 
     private fun allDay(start: LocalDate, endExclusive: LocalDate, id: String) =
-        eventOf(allDayTiming(start = start, end = endExclusive), id)
+        eventOf(allDayTiming(start = start, endInclusive = endExclusive.minus(1, DateTimeUnit.DAY)), id)
 
     private fun eventOf(timing: EventTiming, id: String): Event = Event(
         masterEventId = EventId(id),

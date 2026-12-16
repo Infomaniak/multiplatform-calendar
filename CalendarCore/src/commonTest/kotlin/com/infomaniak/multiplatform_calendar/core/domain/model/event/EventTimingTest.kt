@@ -122,7 +122,7 @@ class EventTimingTest {
     @Test
     fun startIn_allDay_returnsMidnightAsIs_regardlessOfTargetZone() {
         // All-day bounds carry no zone; startIn should not attempt any reprojection.
-        val timing = allDayTiming(start = LocalDate(2026, 6, 15), end = LocalDate(2026, 6, 16))
+        val timing = allDayTiming(start = LocalDate(2026, 6, 15))
         assertEquals(LocalDateTime(2026, 6, 15, 0, 0), timing.startIn(paris))
         assertEquals(LocalDateTime(2026, 6, 15, 0, 0), timing.startIn(tokyo))
     }

@@ -63,12 +63,12 @@ class EventEditMapperTest {
         val edit = editData(
             timing = allDayTiming(
                 start = LocalDate(2026, 6, 15),
-                end = LocalDate(2026, 6, 16),
+                endInclusive = LocalDate(2026, 6, 16),
             ),
         ).toRemoteEdit(previous = null, stamp = STAMP)
 
         assertEquals("20260615", edit.dtStart)
-        assertEquals("20260616", edit.dtEnd)
+        assertEquals("20260617", edit.dtEnd)
         assertNull(edit.dtStartTzid)
         assertNull(edit.dtEndTzid)
         assertTrue(edit.timeZones.isEmpty())

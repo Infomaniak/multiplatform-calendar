@@ -67,7 +67,7 @@ class RecurrenceExpanderTest {
 
     private fun allDayMaster(startDate: String, spanDays: Int = 1) = allDayTiming(
         start = LocalDate.parse(startDate),
-        end = LocalDate.parse(startDate).plus(spanDaysPeriod(spanDays)),
+        endInclusive = LocalDate.parse(startDate).plus(spanDaysPeriod(spanDays - 1)),
     )
 
     private fun spanDaysPeriod(days: Int) = kotlinx.datetime.DatePeriod(days = days)
@@ -490,7 +490,7 @@ class RecurrenceExpanderTest {
         assertEquals(2, occ.size)
         assertTrue(occ.all { it.isAllDay })
         assertEquals(
-            EventBounds.AllDay(LocalDate.parse("2024-01-01"), LocalDate.parse("2024-01-02")),
+            EventBounds.AllDay(LocalDate.parse("2024-01-01"), LocalDate.parse("2024-01-01")),
             occ.first().bounds,
         )
     }

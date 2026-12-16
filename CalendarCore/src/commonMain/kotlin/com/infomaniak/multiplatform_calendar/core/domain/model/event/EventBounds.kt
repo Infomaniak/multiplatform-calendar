@@ -17,11 +17,14 @@
  */
 package com.infomaniak.multiplatform_calendar.core.domain.model.event
 
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atTime
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlin.time.Instant
 
@@ -34,8 +37,15 @@ public sealed interface EventBounds {
     /** A form without zone, read in the reader's zone (RFC 5545 FORM #1 and `DATE` values). */
     public sealed interface Unanchored : EventBounds
 
-    /** `DATE` values: whole days, [end] exclusive (a single-day event ends the next day). */
-    public data class AllDay(val start: LocalDate, val end: LocalDate) : Unanchored
+    /**
+     * `DATE` values: whole days from [start] to [endInclusive], both included (a single-day event has
+     * `endInclusive == start`). The exclusive `DTEND` of iCal is the day after [endInclusive].
+     */
+    public data class AllDay(val start: LocalDate, val endInclusive: LocalDate) : Unanchored {
+        init {
+            require(endInclusive >= start) { "All-day event ending on $endInclusive, before its start on $start" }
+        }
+    }
 
     /** Floating `DATE-TIME` values (RFC 5545 FORM #1). */
     public data class Floating(val start: LocalDateTime, val end: LocalDateTime) : Unanchored
@@ -49,7 +59,7 @@ public sealed interface EventBounds {
         is Zoned -> start.instant
     }
 
-    /** See [startInstant]. */
+    /** See [startInstant]. Exclusive: the midnight after [AllDay.endInclusive] for an [AllDay] event. */
     public fun endInstant(defaultZone: TimeZone): Instant = when (this) {
         is Unanchored -> endWallClock.toInstant(defaultZone)
         is Zoned -> end.instant
@@ -61,7 +71,7 @@ public sealed interface EventBounds {
         is Zoned -> start.wallClockIn(targetZone)
     }
 
-    /** See [startIn]. */
+    /** See [startIn]. Exclusive: the midnight after [AllDay.endInclusive] for an [AllDay] event. */
     public fun endIn(targetZone: TimeZone): LocalDateTime = when (this) {
         is Unanchored -> endWallClock
         is Zoned -> end.wallClockIn(targetZone)
@@ -76,10 +86,10 @@ internal val EventBounds.startWallClock: LocalDateTime
         is EventBounds.Zoned -> start.wallClock
     }
 
-/** See [startWallClock]. */
+/** See [startWallClock]; midnight after the last day for an [EventBounds.AllDay] one, as `DTEND` is exclusive. */
 internal val EventBounds.endWallClock: LocalDateTime
     get() = when (this) {
-        is EventBounds.AllDay -> end.atTime(LocalTime(0, 0))
+        is EventBounds.AllDay -> exclusiveEnd.atTime(LocalTime(0, 0))
         is EventBounds.Floating -> end
         is EventBounds.Zoned -> end.wallClock
     }
@@ -90,12 +100,19 @@ internal fun EventBounds.startZoneOr(defaultZone: TimeZone): TimeZone = when (th
     is EventBounds.Zoned -> start.timeZone
 }
 
-/** These bounds moved onto the [start] / [end] wall-clocks, keeping their form and zones. */
+/** These bounds moved onto the [start] / [end] wall-clocks (exclusive [end], as [endWallClock]), keeping their form and zones. */
 internal fun EventBounds.movedTo(start: LocalDateTime, end: LocalDateTime): EventBounds = when (this) {
-    is EventBounds.AllDay -> EventBounds.AllDay(start.date, end.date)
+    is EventBounds.AllDay -> allDayBounds(start.date, exclusiveEnd = end.date)
     is EventBounds.Floating -> EventBounds.Floating(start, end)
     is EventBounds.Zoned -> EventBounds.Zoned(
         start = ZonedWallClock(start, this.start.timeZone),
         end = ZonedWallClock(end, this.end.timeZone),
     )
 }
+
+/** The day after [EventBounds.AllDay.endInclusive], `DTEND`'s exclusive date. */
+internal val EventBounds.AllDay.exclusiveEnd: LocalDate get() = endInclusive.plus(1, DateTimeUnit.DAY)
+
+/** The [EventBounds.AllDay] of iCal's exclusive `DTEND` date; one ending before its second day lasts its first one. */
+internal fun allDayBounds(start: LocalDate, exclusiveEnd: LocalDate): EventBounds.AllDay =
+    EventBounds.AllDay(start, endInclusive = maxOf(start, exclusiveEnd.minus(1, DateTimeUnit.DAY)))

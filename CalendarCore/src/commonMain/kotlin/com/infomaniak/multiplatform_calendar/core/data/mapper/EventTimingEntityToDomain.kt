@@ -19,6 +19,7 @@ package com.infomaniak.multiplatform_calendar.core.data.mapper
 
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventTimingEntity
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventBounds
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.allDayBounds
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventTiming
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.ZonedWallClock
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.IcalDateValue
@@ -56,7 +57,7 @@ internal fun eventBounds(
     endZone: TimeZone?,
     isAllDay: Boolean,
 ): EventBounds = when {
-    isAllDay -> EventBounds.AllDay(start.date, end.date)
+    isAllDay -> allDayBounds(start.date, exclusiveEnd = end.date)
     startZone == null -> EventBounds.Floating(start, end)
     else -> EventBounds.Zoned(ZonedWallClock(start, startZone), ZonedWallClock(end, endZone ?: startZone))
 }

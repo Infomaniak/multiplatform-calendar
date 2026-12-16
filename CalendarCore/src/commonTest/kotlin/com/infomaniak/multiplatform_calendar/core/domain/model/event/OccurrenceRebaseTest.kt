@@ -90,12 +90,12 @@ class OccurrenceRebaseTest {
 
     @Test
     fun rebasedOnto_anAllDayEvent_movesItByWholeDays() {
-        val master = allDayTiming(LocalDate(2026, 6, 15), LocalDate(2026, 6, 16))
-        val edited = allDayTiming(LocalDate(2026, 6, 19), LocalDate(2026, 6, 20))
+        val master = allDayTiming(LocalDate(2026, 6, 15))
+        val edited = allDayTiming(LocalDate(2026, 6, 19))
 
         val rebased = edited.rebasedOnto(master, shownStart = LocalDateTime(2026, 6, 17, 0, 0), defaultZone = TimeZone.UTC)
 
-        assertEquals(EventBounds.AllDay(LocalDate(2026, 6, 17), LocalDate(2026, 6, 18)), rebased.bounds)
+        assertEquals(EventBounds.AllDay(LocalDate(2026, 6, 17), LocalDate(2026, 6, 17)), rebased.bounds)
     }
 
     @Test

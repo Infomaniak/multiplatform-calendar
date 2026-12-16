@@ -25,11 +25,11 @@ import kotlinx.datetime.TimeZone
 
 internal fun allDayTiming(
     start: LocalDate,
-    end: LocalDate,
+    endInclusive: LocalDate = start,
     recurrenceRule: RecurrenceRule? = null,
     rDates: List<IcalDateValue> = emptyList(),
     exDates: List<IcalDateValue> = emptyList(),
-) = EventTiming(EventBounds.AllDay(start, end), recurrenceRule, rDates, exDates)
+) = EventTiming(EventBounds.AllDay(start, endInclusive), recurrenceRule, rDates, exDates)
 
 internal fun floatingTiming(
     start: LocalDateTime,

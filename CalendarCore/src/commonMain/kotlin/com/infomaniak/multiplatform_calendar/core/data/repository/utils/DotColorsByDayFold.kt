@@ -179,7 +179,8 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
     limits: ExpansionLimits,
     onExpansionTruncated: (EventId, ExpansionOutcome) -> Unit,
 ) {
-    suspend fun scan(start: Instant, end: Instant, days: ClosedRange<LocalDate>) {
+    suspend fun scan(start: Instant, end: Instant, days: ClosedRange<LocalDate>, stopAtFirst: Boolean) {
+        var found = false
         val outcome = RecurrenceExpander.forEachInstance(
             master = timing,
             rrule = rule,
@@ -187,6 +188,8 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
             inputEnd = end,
             defaultZone = timeZone,
             limits = limits,
+            // Streaming can consume any number of starts without growing a result buffer.
+            stopWhen = if (stopAtFirst) ({ found }) else null,
         ) { startLocal, startInstant, endLocal ->
             val key = timing.recurrenceKeyAt(startLocal, startInstant)
             if (key.canonical !in excludedKeys && key.canonical !in overriddenKeys) {
@@ -199,12 +202,31 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
                     isAllDay = row.isAllDay,
                     occurrenceSortId = OccurrenceId.Recurrence(row.eventId, key).value,
                 )
+                found = true
             }
         }
         if (outcome != ExpansionOutcome.Completed) onExpansionTruncated(row.eventId, outcome)
     }
 
-    scan(rangeStart, rangeEnd, visibleDays)
+    if (rule.occurrenceCount != null || (
+        rule.freq != Frequency.Secondly && rule.freq != Frequency.Minutely && rule.freq != Frequency.Hourly
+    )) {
+        // COUNT needs a single tally from DTSTART. Calendar frequencies already have few
+        // candidates per day, and restarting MONTHLY/YEARLY per day would be quadratic.
+        scan(rangeStart, rangeEnd, visibleDays, stopAtFirst = false)
+    } else {
+        var day = visibleDays.start
+        while (day <= visibleDays.endInclusive) {
+            currentCoroutineContext().ensureActive()
+            val dayStart = LocalDateTime(day, MIDNIGHT).toInstant(timeZone)
+            val nextDay = day.plus(1, DateTimeUnit.DAY)
+            val dayEnd = LocalDateTime(nextDay, MIDNIGHT).toInstant(timeZone)
+            val start = maxOf(rangeStart, dayStart)
+            val end = minOf(rangeEnd, dayEnd)
+            if (start < end) scan(start, end, day..day, stopAtFirst = true)
+            day = nextDay
+        }
+    }
 }
 
 /** RDATE and the DTSTART of an RDATE-only series are handled without an occurrence buffer. */

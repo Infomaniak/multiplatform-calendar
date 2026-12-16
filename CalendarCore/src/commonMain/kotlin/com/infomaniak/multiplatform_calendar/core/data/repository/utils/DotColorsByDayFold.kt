@@ -27,9 +27,16 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceI
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.SeriesEndFilter
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.RecurrenceKey
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.comparePerDayDisplayOrder
-import com.infomaniak.multiplatform_calendar.core.domain.model.event.expandRecurrenceOccurrencesInWindow
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.lastInclusiveDay
-import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.Occurrence
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.movedTo
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.startWallClock
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.toLocalStart
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.toRecurrenceKey
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.recurrenceKeyAt
+import com.infomaniak.multiplatform_calendar.core.domain.recurrence.MasterTiming
+import com.infomaniak.multiplatform_calendar.core.domain.recurrence.RecurrenceExpander
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRule
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionLimits
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome
 import com.infomaniak.multiplatform_core.timezones.timeZoneOf
@@ -80,32 +87,38 @@ internal suspend fun List<EventDotColorInRange>.foldToDailyDotColors(
     }
 
     val dotOrderByDay: DotOrderByDay = LinkedHashMap()
-    val occurrences = ArrayList<Occurrence>() // Reused buffer for recurring expansion
     val visibleDays = fromDay..toDay
 
     for (row in this@foldToDailyDotColors) {
         currentCoroutineContext().ensureActive()
-
         val dotColor = DotColor.of(row.calendarId, row.eventColorArgb, row.calendarColorArgb)
         val timing = row.toTiming()
 
-        occurrences.clear()
-        val hasRecurringExpansion = timing.expandRecurrenceOccurrencesInWindow(
-            masterId = row.eventId,
-            rangeStart = rangeStart,
-            rangeEnd = rangeEnd,
-            timeZone = timeZone,
-            target = occurrences,
-            limits = limits,
-            onExpansionTruncated = onExpansionTruncated,
-        )
-        if (!hasRecurringExpansion) {
+        if (timing.recurrenceRule == null && timing.rDates.isEmpty()) {
             dotOrderByDay.recordPlainEvent(row, timing, dotColor, visibleDays, timeZone)
             continue
         }
 
-        val overriddenKeys = row.overrides.mapTo(HashSet()) { it.recurrenceKey.canonical }
-        dotOrderByDay.recordRuleOccurrences(row, occurrences, overriddenKeys, dotColor, visibleDays, timeZone)
+        // The sets scale with the number of exceptions, never the number of generated instances.
+        val overriddenKeys = if (row.overrides.isEmpty()) emptySet() else
+            HashSet<String>(row.overrides.size).also { keys ->
+                row.overrides.forEach { keys.add(it.recurrenceKey.canonical) }
+            }
+        val excludedKeys = if (timing.exDates.isEmpty()) emptySet() else
+            HashSet<String>(timing.exDates.size).also { keys ->
+                timing.exDates.forEach { it.toRecurrenceKey(timing)?.canonical?.let(keys::add) }
+            }
+
+        timing.recurrenceRule?.let { rule ->
+            dotOrderByDay.recordRuleOccurrences(
+                row, timing, rule, overriddenKeys, excludedKeys, dotColor,
+                visibleDays, rangeStart, rangeEnd, timeZone, limits, onExpansionTruncated,
+            )
+        }
+        dotOrderByDay.recordAdditionalOccurrences(
+            row, timing, overriddenKeys, excludedKeys, dotColor,
+            visibleDays, rangeStart, rangeEnd, timeZone,
+        )
         dotOrderByDay.recordOverriddenInstances(
             row = row,
             seriesEnd = SeriesEndFilter.of(timing, timeZone),
@@ -151,29 +164,90 @@ private fun DotOrderByDay.recordPlainEvent(
     )
 }
 
-/**
- * Record the occurrences the rule generated, skipping every slot whose key is in [overriddenKeys]:
- * the override *is* that instance, and [recordOverriddenInstances] records it on its own days.
- */
+/** Stream RFC starts directly to day colors; no Occurrence or intermediate list is materialized. */
 private suspend fun DotOrderByDay.recordRuleOccurrences(
     row: EventDotColorInRange,
-    occurrences: List<Occurrence>,
+    timing: EventTiming,
+    rule: RecurrenceRule,
     overriddenKeys: Set<String>,
+    excludedKeys: Set<String>,
     dotColor: DotColor,
     visibleDays: ClosedRange<LocalDate>,
+    rangeStart: Instant,
+    rangeEnd: Instant,
+    timeZone: TimeZone,
+    limits: ExpansionLimits,
+    onExpansionTruncated: (EventId, ExpansionOutcome) -> Unit,
+) {
+    suspend fun scan(start: Instant, end: Instant, days: ClosedRange<LocalDate>) {
+        val outcome = RecurrenceExpander.forEachInstance(
+            master = timing,
+            rrule = rule,
+            inputStart = start,
+            inputEnd = end,
+            defaultZone = timeZone,
+            limits = limits,
+        ) { startLocal, startInstant, endLocal ->
+            val key = timing.recurrenceKeyAt(startLocal, startInstant)
+            if (key.canonical !in excludedKeys && key.canonical !in overriddenKeys) {
+                val bounds = timing.bounds.movedTo(startLocal, endLocal)
+                recordCoveredDays(
+                    start = bounds.startIn(timeZone),
+                    end = bounds.endIn(timeZone),
+                    visibleDays = days,
+                    dotColor = dotColor,
+                    isAllDay = row.isAllDay,
+                    occurrenceSortId = OccurrenceId.Recurrence(row.eventId, key).value,
+                )
+            }
+        }
+        if (outcome != ExpansionOutcome.Completed) onExpansionTruncated(row.eventId, outcome)
+    }
+
+    scan(rangeStart, rangeEnd, visibleDays)
+}
+
+/** RDATE and the DTSTART of an RDATE-only series are handled without an occurrence buffer. */
+private fun DotOrderByDay.recordAdditionalOccurrences(
+    row: EventDotColorInRange,
+    timing: EventTiming,
+    overriddenKeys: Set<String>,
+    excludedKeys: Set<String>,
+    dotColor: DotColor,
+    visibleDays: ClosedRange<LocalDate>,
+    rangeStart: Instant,
+    rangeEnd: Instant,
     timeZone: TimeZone,
 ) {
-    for (occurrence in occurrences) {
-        currentCoroutineContext().ensureActive()
-        if (occurrence.key.canonical in overriddenKeys) continue
+    if (timing.rDates.isEmpty()) return
+    val masterTiming = MasterTiming.of(timing, timeZone)
+
+    fun record(key: RecurrenceKey) {
+        if (key.canonical in excludedKeys || key.canonical in overriddenKeys) return
+        val localStart = key.toLocalStart(timing, timeZone) ?: return
+        val instantStart = when (key) {
+            is RecurrenceKey.Utc -> key.instant
+            else -> masterTiming.resolvedStartInstant(localStart)
+        }
+        if (!masterTiming.existsAt(localStart, instantStart)) return
+        val (localEnd, instantEnd) = masterTiming.occurrenceEnd(localStart, instantStart)
+        if (instantStart >= rangeEnd || instantEnd <= rangeStart) return
+        val bounds = timing.bounds.movedTo(localStart, localEnd)
         recordCoveredDays(
-            start = occurrence.bounds.startIn(timeZone),
-            end = occurrence.bounds.endIn(timeZone),
+            start = bounds.startIn(timeZone),
+            end = bounds.endIn(timeZone),
             visibleDays = visibleDays,
             dotColor = dotColor,
-            isAllDay = occurrence.isAllDay,
-            occurrenceSortId = OccurrenceId.Recurrence(row.eventId, occurrence.key).value,
+            isAllDay = row.isAllDay,
+            occurrenceSortId = OccurrenceId.Recurrence(row.eventId, key).value,
         )
+    }
+
+    if (timing.recurrenceRule == null) {
+        record(timing.recurrenceKeyAt(timing.bounds.startWallClock, masterTiming.resolvedStartInstant(timing.bounds.startWallClock)))
+    }
+    for (rDate in timing.rDates) {
+        rDate.toRecurrenceKey(timing)?.let(::record)
     }
 }
 

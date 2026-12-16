@@ -244,6 +244,17 @@ Two rough edges are worth knowing about, both coming from upstream rather than f
 a row has the defaults. A calendar can disable each `NotificationTopic` on its own (`calendar_disabled_notification_topics`), so
 that a new topic notifies everywhere. On Apple, `observeCalendarNotificationSettingsByIdValue` keys the calendars by URL.
 
+### Default reminders
+
+`SettingsManager.observeDefaultReminders(accountId)` gives the reminders the web settings store for new events
+(`GET user?with=default_reminders` on `calendar.<domain>`), cached in `default_reminder` and refreshed on each events sync.
+Their id reads as `idValue` on Apple.
+`setDefaultReminders` replaces them all on the server (`PUT user/preference`, a full replacement: hidden reminders go
+back unchanged, existing ones keep their `extra`) and refreshes the cache, best effort: the next sync catches up. It rejects an action other than display or email, a negative offset, one that is not
+whole minutes or beyond `Int` minutes, and more than 5 reminders counting the hidden ones the server has just returned. Reminders the apps cannot use (webhook, audio, negative minutes) are hidden from
+the flows but preserved on the server. `observeDefaultAlarms(calendarId)` turns them into the `EventAlarm`s a new event gets
+by default, relative to its start and without `id`; the server applies none itself, the app writes the VALARMs.
+
 ### Account visibility
 
 `AccountManager.updateAccountVisibility` hides an account on the device (`accounts.isVisible`): its calendars, events, upcoming

@@ -521,8 +521,7 @@ class AccountRepositoryTest : RobolectricTestsBase() {
                     accountB,
                     DavAccount(baseUrl = "https://dav-b.example", username = "b", password = "p"),
                 )
-                // Keep the current pass running so restart can happen before completion.
-                delay(1.milliseconds)
+                awaitCancellation()
             }
         }
 

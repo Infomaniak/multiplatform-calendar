@@ -25,6 +25,8 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.DotColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.IcalDateValue
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.RecurrenceKey
+import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionLimits
+import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRule
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceUntil
@@ -46,6 +48,26 @@ class DotColorsByDayFoldTest {
     private val red = 0xFFE53935.toInt()
     private val blue = 0xFF1E88E5.toInt()
     private val green = 0xFF43A047.toInt()
+
+    @Test
+    fun subdailyRuleRecordsEveryVisibleDayWithoutMaterializingAllOccurrences() = runTest {
+        val master = row(eventId = "event://secondly", calendarColor = red, startHour = 8, endHour = 9)
+            .copy(rrule = RecurrenceRule(freq = Frequency.Secondly))
+        val truncated = mutableListOf<ExpansionOutcome>()
+
+        val colors = listOf(master).foldToDailyDotColors(
+            rangeStart = dayStart.toInstant(utc),
+            rangeEnd = LocalDateTime(2026, 6, 18, 0, 0).toInstant(utc),
+            timeZone = utc,
+            limits = ExpansionLimits(maxGeneratedOccurrences = 1),
+            onExpansionTruncated = { _, reason -> truncated += reason },
+        )
+
+        assertEquals(listOf(red), colors.sourceColorsOn(dayStart))
+        assertEquals(listOf(red), colors.sourceColorsOn(LocalDateTime(2026, 6, 16, 0, 0)))
+        assertEquals(listOf(red), colors.sourceColorsOn(LocalDateTime(2026, 6, 17, 0, 0)))
+        assertEquals(emptyList(), truncated)
+    }
 
     @Test
     fun subdailyRuleRespectsExcludedFirstCandidateWithinDay() = runTest {

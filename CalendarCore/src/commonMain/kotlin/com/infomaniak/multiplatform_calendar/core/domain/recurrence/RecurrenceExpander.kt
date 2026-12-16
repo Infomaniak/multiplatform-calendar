@@ -112,6 +112,7 @@ internal object RecurrenceExpander {
         defaultZone: TimeZone,
         limits: ExpansionLimits = ExpansionLimits(),
         maxEmitted: Int = Int.MAX_VALUE,
+        stopWhen: (() -> Boolean)? = null,
         onInstance: (startLocal: LocalDateTime, startInstant: Instant, endLocal: LocalDateTime) -> Unit,
     ): ExpansionOutcome {
         val masterTiming = MasterTiming.of(master, defaultZone)
@@ -151,6 +152,9 @@ internal object RecurrenceExpander {
                 // A long instance straddling inputStart still overlaps the window.
                 if (occurrenceStartInstant < inputEnd && occurrenceEndInstant > inputStart) {
                     onInstance(occurrenceStartLocal, occurrenceStartInstant, occurrenceEndLocal)
+                    // Dot-color consumers can stop after the first relevant RFC instance without
+                    // reporting a safety-cap truncation. Other consumers keep their existing behavior.
+                    if (stopWhen?.invoke() == true) return Completed
                     generated++
                     if (generated >= maxEmitted) return TruncatedByOccurrenceCap
                 }

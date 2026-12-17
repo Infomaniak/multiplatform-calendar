@@ -50,6 +50,42 @@ class DotColorsByDayFoldTest {
     private val green = 0xFF43A047.toInt()
 
     @Test
+    fun filteredPeriodsUseASharedBudgetAcrossDays() = runTest {
+        val master = row(eventId = "event://filtered-periods", calendarColor = red, startHour = 8, endHour = 9)
+            .copy(rrule = RecurrenceRule(freq = Frequency.Hourly, interval = 24, byHour = listOf(23)))
+        val reasons = mutableListOf<ExpansionOutcome>()
+        val actual = listOf(master).foldToDailyDotColors(
+            rangeStart = dayStart.toInstant(utc),
+            rangeEnd = LocalDateTime(2026, 6, 25, 0, 0).toInstant(utc),
+            timeZone = utc,
+            limits = ExpansionLimits(maxScannedPeriods = 3),
+            onExpansionTruncated = { _, reason -> reasons.add(reason) },
+        )
+        assertEquals(listOf(red), actual.sourceColorsOn(dayStart))
+        assertEquals(listOf(ExpansionOutcome.StoppedBySharedPeriodBudget), reasons)
+    }
+
+
+    @Test
+    fun sharedPeriodBudgetNotifiesOnceAcrossDailyWindows() = runTest {
+        val master = row(eventId = "event://period-budget", calendarColor = red, startHour = 8, endHour = 9)
+            .copy(rrule = RecurrenceRule(freq = Frequency.Secondly))
+        val truncated = mutableListOf<ExpansionOutcome>()
+
+        val actual = listOf(master).foldToDailyDotColors(
+            rangeStart = dayStart.toInstant(utc),
+            rangeEnd = LocalDateTime(2026, 6, 20, 0, 0).toInstant(utc),
+            timeZone = utc,
+            limits = ExpansionLimits(maxScannedPeriods = 1, maxScannedInstances = 1000),
+            onExpansionTruncated = { _, outcome -> truncated.add(outcome) },
+        )
+
+        assertEquals(listOf(red), actual.sourceColorsOn(dayStart))
+        assertEquals(listOf(ExpansionOutcome.StoppedBySharedPeriodBudget), truncated)
+    }
+
+
+    @Test
     fun subdailyRuleRecordsEveryVisibleDayWithoutMaterializingAllOccurrences() = runTest {
         val master = row(eventId = "event://secondly", calendarColor = red, startHour = 8, endHour = 9)
             .copy(rrule = RecurrenceRule(freq = Frequency.Secondly))

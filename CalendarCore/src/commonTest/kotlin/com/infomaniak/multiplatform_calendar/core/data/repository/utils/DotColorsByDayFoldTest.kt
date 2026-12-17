@@ -125,6 +125,30 @@ class DotColorsByDayFoldTest {
     }
 
     @Test
+    fun denseSubdailyRulesKeepEarlyExitWithTinyEmissionCap() = runTest {
+        val end = LocalDateTime(2026, 6, 18, 0, 0).toInstant(utc)
+        val rules = listOf(
+            RecurrenceRule(freq = Frequency.Secondly, interval = 1),
+            RecurrenceRule(freq = Frequency.Minutely, interval = 30),
+            RecurrenceRule(freq = Frequency.Hourly, interval = 6),
+        )
+        for (rule in rules) {
+            val master = row(eventId = "event://dense-adaptive", calendarColor = red, startHour = 8, endHour = 9)
+                .copy(rrule = rule)
+            val outcomes = mutableListOf<ExpansionOutcome>()
+            val actual = listOf(master).foldToDailyDotColors(
+                rangeStart = dayStart.toInstant(utc),
+                rangeEnd = end,
+                timeZone = utc,
+                limits = ExpansionLimits(maxGeneratedOccurrences = 1),
+                onExpansionTruncated = { _, reason -> outcomes.add(reason) },
+            )
+            assertEquals(3, actual.size, "Daily presence missing for $rule")
+            assertEquals(emptyList(), outcomes, "Dense fast path truncated for $rule")
+        }
+    }
+
+    @Test
     fun denseRulesMatchOriginalOccurrenceExpansion() = runTest {
         val cases = listOf(
             RecurrenceRule(freq = Frequency.Secondly, interval = 1800),

@@ -118,6 +118,24 @@ class DotColorsByDayFoldTest {
 
 
     @Test
+    fun explicitDatesAndExclusionsMatchOriginalExpansion() = runTest {
+        val added = LocalDateTime(2026, 6, 16, 8, 0)
+        val excluded = LocalDateTime(2026, 6, 18, 8, 0)
+        val master = row(eventId = "event://extra-dates", calendarColor = blue, startHour = 8, endHour = 9)
+            .copy(
+                rrule = RecurrenceRule(freq = Frequency.Daily, interval = 3),
+                rDates = listOf(IcalDateValue.Zoned(added.toInstant(utc), utc.id)),
+                exDates = listOf(IcalDateValue.Zoned(excluded.toInstant(utc), utc.id)),
+            )
+        val end = LocalDateTime(2026, 6, 20, 0, 0).toInstant(utc)
+        val actual = listOf(master).foldToDailyDotColors(dayStart.toInstant(utc), end, utc)
+        assertEquals(master.referenceDailyDots(dayStart.toInstant(utc), end, utc), actual)
+        assertEquals(listOf(blue), actual.sourceColorsOn(added))
+        assertNull(actual[excluded.date])
+    }
+
+
+    @Test
     fun subdailyRuleRecordsEveryVisibleDayWithoutMaterializingAllOccurrences() = runTest {
         val master = row(eventId = "event://secondly", calendarColor = red, startHour = 8, endHour = 9)
             .copy(rrule = RecurrenceRule(freq = Frequency.Secondly))

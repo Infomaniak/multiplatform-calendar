@@ -32,6 +32,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.startWallCl
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome.Completed
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome.StoppedByConsecutiveEmptyPeriods
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome.StoppedByScannedInstanceCap
+import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome.StoppedBySharedPeriodBudget
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome.TruncatedByOccurrenceCap
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -47,9 +48,12 @@ import kotlin.time.Instant
 
 /**
  * Shared scan budget for consumers that restart the RFC walker on consecutive windows.
- * One instance is created per series, not per emitted recurrence.
+ * One object per series, not per occurrence. The period budget also limits empty searches.
  */
-internal class RecurrenceScanBudget(var remainingInstances: Int)
+internal class RecurrenceScanBudget(
+    var remainingInstances: Int,
+    var remainingPeriods: Int,
+)
 
 /**
  * Expands a parsed [RecurrenceRule] against its master [EventTiming] into concrete [Occurrence]s.
@@ -134,6 +138,12 @@ internal object RecurrenceExpander {
 
         while (true) {
             currentCoroutineContext().ensureActive()
+            // A per-day restart must not reset the cost of scanning empty or filtered periods.
+            // Other expander consumers keep their existing consecutive-empty-period semantics.
+            if (scanBudget != null) {
+                if (scanBudget.remainingPeriods <= 0) return StoppedBySharedPeriodBudget
+                scanBudget.remainingPeriods--
+            }
 
             val candidates = candidateStarts(dtStart, masterTiming.startZone, rrule, periodIndex)
 

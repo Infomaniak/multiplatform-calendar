@@ -229,7 +229,10 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
         scan(rangeStart, rangeEnd, visibleDays, stopAtFirst = false)
     } else {
         // Bound the total candidate work for this master, not independently per day.
-        val budget = RecurrenceScanBudget(limits.maxScannedInstances)
+        val budget = RecurrenceScanBudget(
+            remainingInstances = limits.maxScannedInstances,
+            remainingPeriods = limits.maxScannedPeriods,
+        )
         var day = visibleDays.start
         while (day <= visibleDays.endInclusive) {
             currentCoroutineContext().ensureActive()

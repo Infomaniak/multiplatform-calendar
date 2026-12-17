@@ -28,6 +28,9 @@ internal enum class ExpansionOutcome {
     /** Stopped: [ExpansionLimits.maxScannedPeriods] consecutive empty periods scanned. */
     StoppedByConsecutiveEmptyPeriods,
 
+    /** Stopped: cumulative period budget exhausted across daily presence-only searches. */
+    StoppedBySharedPeriodBudget,
+
     /** Stopped: [ExpansionLimits.maxScannedInstances] candidate instances examined in total. */
     StoppedByScannedInstanceCap,
 }

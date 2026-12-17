@@ -224,9 +224,8 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
         return outcome == ExpansionOutcome.Completed
     }
 
-    if (rule.occurrenceCount != null || (
-        rule.freq != Frequency.Secondly && rule.freq != Frequency.Minutely && rule.freq != Frequency.Hourly
-    )) {
+    val isDailyOrCoarser = rule.freq != Frequency.Secondly && rule.freq != Frequency.Minutely && rule.freq != Frequency.Hourly
+    if (rule.occurrenceCount != null || isDailyOrCoarser) {
         // COUNT needs a single tally from DTSTART. Calendar frequencies already have few
         // candidates per day, and restarting MONTHLY/YEARLY per day would be quadratic.
         scan(rangeStart, rangeEnd, visibleDays, stopAtFirst = false)

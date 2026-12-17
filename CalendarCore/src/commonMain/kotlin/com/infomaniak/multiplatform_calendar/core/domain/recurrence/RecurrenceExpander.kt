@@ -107,8 +107,9 @@ internal object RecurrenceExpander {
     }
 
     /**
-     * Walks the instances of [rrule] in order and hands [onInstance] each one overlapping
-     * `[inputStart, inputEnd[`, stopping after [maxEmitted] of them.
+     * Walks RFC instances in order and invokes [onInstance] for each overlapping instance.
+     * [stopWhen] may return true after a callback to end successfully when a consumer needs
+     * only a presence answer. The default remains a complete scan bounded by [maxEmitted].
      *
      * Reading the set without materialising it goes through here and leaves [maxEmitted] alone: that cap
      * bounds what may be handed *back*, which has nothing to say to a caller only counting. Work stays

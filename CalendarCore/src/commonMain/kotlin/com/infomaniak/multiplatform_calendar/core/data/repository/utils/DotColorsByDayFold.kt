@@ -249,6 +249,30 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
     }
 }
 
+/**
+ * Prefer daily early termination only when a simple sub-daily rule is dense enough.
+ *
+ * A 6-hour interval was the largest measured fast path on the JVM benchmark;
+ * 12/24/48-hour intervals were slower when restarting the walker on each day.
+ * Explicit time selectors can expand or suppress candidates within each period,
+ * so do not infer their density from FREQ/INTERVAL alone. Keep their established
+ * daily path to avoid losing coverage to the single-pass scan cap.
+ *
+ * Classification is allocation-free and does not alter RFC recurrence semantics.
+ */
+private fun RecurrenceRule.needsDailyPresenceScan(): Boolean {
+    if (occurrenceCount != null) return false
+    if (byHour.isNotEmpty() || byMinute.isNotEmpty() || bySecond.isNotEmpty() || byOccurrencePosition.isNotEmpty()) {
+        return freq == Frequency.Secondly || freq == Frequency.Minutely || freq == Frequency.Hourly
+    }
+    return when (freq) {
+        Frequency.Secondly -> interval <= 21_600
+        Frequency.Minutely -> interval <= 360
+        Frequency.Hourly -> interval <= 6
+        else -> false
+    }
+}
+
 /** RDATE and the DTSTART of an RDATE-only series are handled without an occurrence buffer. */
 private fun DotOrderByDay.recordAdditionalOccurrences(
     row: EventDotColorInRange,

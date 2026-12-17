@@ -19,22 +19,31 @@ package com.infomaniak.multiplatform_calendar.core.data.repository.utils
 
 import com.infomaniak.multiplatform_calendar.core.data.local.projection.EventDotColorInRange
 import com.infomaniak.multiplatform_calendar.core.data.local.projection.OverrideDotColorInRange
+import com.infomaniak.multiplatform_calendar.core.data.mapper.eventBounds
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarColors
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.DotColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventTiming
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.expandRecurrenceOccurrencesInWindow
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.lastInclusiveDay
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.IcalDateValue
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.Occurrence
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.RecurrenceKey
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionLimits
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRule
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceUntil
+import com.infomaniak.multiplatform_core.timezones.timeZoneOf
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -82,6 +91,29 @@ class DotColorsByDayFoldTest {
 
         assertEquals(listOf(red), actual.sourceColorsOn(dayStart))
         assertEquals(listOf(ExpansionOutcome.StoppedBySharedPeriodBudget), truncated)
+    }
+
+
+    @Test
+    fun denseRulesMatchOriginalOccurrenceExpansion() = runTest {
+        val cases = listOf(
+            RecurrenceRule(freq = Frequency.Secondly, interval = 1800),
+            RecurrenceRule(freq = Frequency.Minutely, interval = 17),
+            RecurrenceRule(freq = Frequency.Hourly, interval = 5),
+            RecurrenceRule(freq = Frequency.Hourly, interval = 30),
+            RecurrenceRule(freq = Frequency.Hourly, occurrenceCount = 15),
+            RecurrenceRule(freq = Frequency.Daily, interval = 2),
+        )
+        val end = LocalDateTime(2026, 6, 20, 0, 0).toInstant(utc)
+        for (rule in cases) {
+            val master = row(eventId = "event://equivalence", calendarColor = red, startHour = 8, endHour = 9)
+                .copy(rrule = rule)
+            assertEquals(
+                master.referenceDailyDots(dayStart.toInstant(utc), end, utc),
+                listOf(master).foldToDailyDotColors(dayStart.toInstant(utc), end, utc),
+                "Mismatch for $rule",
+            )
+        }
     }
 
 
@@ -363,6 +395,49 @@ class DotColorsByDayFoldTest {
             listOf("calendar://a#$blue", "calendar://a#$red", "calendar://b#$blue"),
             result.getValue(dayStart.date).map { it.id }.sorted(),
         )
+    }
+
+    /** Reference: materialize the original unoptimized RFC expansion and fold its covered days. */
+    private suspend fun EventDotColorInRange.referenceDailyDots(
+        rangeStart: kotlin.time.Instant,
+        rangeEnd: kotlin.time.Instant,
+        zone: TimeZone,
+    ): Map<LocalDate, List<DotColor>> {
+        val timing = EventTiming(
+            bounds = eventBounds(
+                start = dtStart,
+                end = dtEndEffective,
+                startZone = startZoneId?.let(::timeZoneOf),
+                endZone = endZoneId?.let(::timeZoneOf),
+                isAllDay = isAllDay,
+            ),
+            recurrenceRule = rrule,
+            rDates = rDates,
+            exDates = exDates,
+        )
+        val occurrences = ArrayList<Occurrence>()
+        timing.expandRecurrenceOccurrencesInWindow(
+            masterId = eventId,
+            rangeStart = rangeStart,
+            rangeEnd = rangeEnd,
+            timeZone = zone,
+            target = occurrences,
+        )
+        val visibleStart = rangeStart.toLocalDateTime(zone).date
+        val visibleEnd = rangeEnd.toLocalDateTime(zone).lastInclusiveDay(notBefore = visibleStart)
+        val dots = HashMap<LocalDate, List<DotColor>>()
+        val color = DotColor.of(calendarId, eventColorArgb, calendarColorArgb)
+        for (occurrence in occurrences) {
+            val start = occurrence.bounds.startIn(zone)
+            val end = occurrence.bounds.endIn(zone)
+            var day = maxOf(start.date, visibleStart)
+            val last = minOf(end.lastInclusiveDay(start.date), visibleEnd)
+            while (day <= last) {
+                dots[day] = listOf(color)
+                day = day.plus(1, DateTimeUnit.DAY)
+            }
+        }
+        return dots
     }
 
     private fun Map<LocalDate, List<DotColor>>.sourceColorsOn(dateTime: LocalDateTime): List<Int> {

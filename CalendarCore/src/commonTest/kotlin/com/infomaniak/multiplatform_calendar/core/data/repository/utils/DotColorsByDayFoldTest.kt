@@ -98,6 +98,33 @@ class DotColorsByDayFoldTest {
 
 
     @Test
+    fun sparseSubdailyIntervalsMatchOriginalAndAvoidDailyRestartBudget() = runTest {
+        val from = dayStart.toInstant(utc)
+        val until = LocalDateTime(2026, 6, 25, 0, 0).toInstant(utc)
+        val rules = listOf(
+            RecurrenceRule(freq = Frequency.Hourly, interval = 12),
+            RecurrenceRule(freq = Frequency.Hourly, interval = 24),
+            RecurrenceRule(freq = Frequency.Hourly, interval = 48),
+            RecurrenceRule(freq = Frequency.Minutely, interval = 1440),
+            RecurrenceRule(freq = Frequency.Secondly, interval = 86400),
+        )
+        for (rule in rules) {
+            val master = row(eventId = "event://sparse-adaptive", calendarColor = red, startHour = 8, endHour = 9)
+                .copy(rrule = rule)
+            val outcomes = mutableListOf<ExpansionOutcome>()
+            val actual = listOf(master).foldToDailyDotColors(
+                rangeStart = from,
+                rangeEnd = until,
+                timeZone = utc,
+                limits = ExpansionLimits(maxScannedPeriods = 3),
+                onExpansionTruncated = { _, outcome -> outcomes.add(outcome) },
+            )
+            assertEquals(master.referenceDailyDots(from, until, utc), actual, "Mismatch for $rule")
+            assertEquals(emptyList(), outcomes, "Unexpected truncation for $rule")
+        }
+    }
+
+    @Test
     fun denseRulesMatchOriginalOccurrenceExpansion() = runTest {
         val cases = listOf(
             RecurrenceRule(freq = Frequency.Secondly, interval = 1800),

@@ -46,6 +46,12 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
+ * Shared scan budget for consumers that restart the RFC walker on consecutive windows.
+ * One instance is created per series, not per emitted recurrence.
+ */
+internal class RecurrenceScanBudget(var remainingInstances: Int)
+
+/**
  * Expands a parsed [RecurrenceRule] against its master [EventTiming] into concrete [Occurrence]s.
  *
  * Stateless: the only mutation is appending to the caller-owned `target` buffer (mirroring the
@@ -113,6 +119,7 @@ internal object RecurrenceExpander {
         limits: ExpansionLimits = ExpansionLimits(),
         maxEmitted: Int = Int.MAX_VALUE,
         stopWhen: (() -> Boolean)? = null,
+        scanBudget: RecurrenceScanBudget? = null,
         onInstance: (startLocal: LocalDateTime, startInstant: Instant, endLocal: LocalDateTime) -> Unit,
     ): ExpansionOutcome {
         val masterTiming = MasterTiming.of(master, defaultZone)
@@ -122,6 +129,7 @@ internal object RecurrenceExpander {
         var generated = 0
         var scanned = 0
         var consecutiveEmptyPeriods = 0
+        val scanLimit = minOf(limits.maxScannedInstances, scanBudget?.remainingInstances ?: Int.MAX_VALUE)
         var periodIndex = fastForwardIndex(dtStart, masterTiming, rrule, inputStart)
 
         while (true) {
@@ -135,8 +143,9 @@ internal object RecurrenceExpander {
                 // Bound total work: the empty-period cap can't fire on dense series (every period yields
                 // a candidate), so a far-past COUNT rule would otherwise scan unboundedly (fast-forward
                 // is disabled for COUNT). See [ExpansionLimits.maxScannedInstances].
-                if (scanned >= limits.maxScannedInstances) return StoppedByScannedInstanceCap
+                if (scanned >= scanLimit) return StoppedByScannedInstanceCap
                 scanned++
+                if (scanBudget != null) scanBudget.remainingInstances--
 
                 // The resolved instant is monotonic (a spring-forward gap resolves forward), so a series
                 // whose every wall-clock is a DST gap still terminates on COUNT/UNTIL/window instead of

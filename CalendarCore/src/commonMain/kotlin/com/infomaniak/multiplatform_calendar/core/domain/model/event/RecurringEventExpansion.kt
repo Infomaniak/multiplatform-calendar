@@ -418,7 +418,7 @@ private fun EventTiming.removeExDateOccurrences(target: MutableMap<RecurrenceKey
     }
 }
 
-private fun EventTiming.buildOccurrenceAt(
+internal fun EventTiming.buildOccurrenceAt(
     key: RecurrenceKey,
     masterTiming: MasterTiming,
     defaultZone: TimeZone,

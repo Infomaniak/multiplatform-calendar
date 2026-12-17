@@ -26,11 +26,11 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventTiming
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.SeriesEndFilter
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.RecurrenceKey
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.buildOccurrenceAt
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.comparePerDayDisplayOrder
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.lastInclusiveDay
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.movedTo
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.startWallClock
-import com.infomaniak.multiplatform_calendar.core.domain.model.event.toLocalStart
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.toRecurrenceKey
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.recurrenceKeyAt
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.MasterTiming
@@ -267,18 +267,12 @@ private fun DotOrderByDay.recordAdditionalOccurrences(
 
     fun record(key: RecurrenceKey) {
         if (key.canonical in excludedKeys || key.canonical in overriddenKeys) return
-        val localStart = key.toLocalStart(timing, timeZone) ?: return
-        val instantStart = when (key) {
-            is RecurrenceKey.Utc -> key.instant
-            else -> masterTiming.resolvedStartInstant(localStart)
-        }
-        if (!masterTiming.existsAt(localStart, instantStart)) return
-        val (localEnd, instantEnd) = masterTiming.occurrenceEnd(localStart, instantStart)
-        if (instantStart >= rangeEnd || instantEnd <= rangeStart) return
-        val bounds = timing.bounds.movedTo(localStart, localEnd)
+        // Reuse the same RFC/date-resolution logic as the planning expander.
+        // One Occurrence is allocated per explicit RDATE, never per generated RRULE instance.
+        val occurrence = timing.buildOccurrenceAt(key, masterTiming, timeZone, rangeStart, rangeEnd) ?: return
         recordCoveredDays(
-            start = bounds.startIn(timeZone),
-            end = bounds.endIn(timeZone),
+            start = occurrence.bounds.startIn(timeZone),
+            end = occurrence.bounds.endIn(timeZone),
             visibleDays = visibleDays,
             dotColor = dotColor,
             isAllDay = row.isAllDay,

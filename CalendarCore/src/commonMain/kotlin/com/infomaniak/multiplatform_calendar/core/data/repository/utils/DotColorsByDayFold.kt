@@ -180,6 +180,7 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
     limits: ExpansionLimits,
     onExpansionTruncated: (EventId, ExpansionOutcome) -> Unit,
 ) {
+    var notifiedTruncation = false
     suspend fun scan(
         start: Instant,
         end: Instant,
@@ -213,7 +214,10 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
                 found = true
             }
         }
-        if (outcome != ExpansionOutcome.Completed) onExpansionTruncated(row.eventId, outcome)
+        if (outcome != ExpansionOutcome.Completed && !notifiedTruncation) {
+            notifiedTruncation = true
+            onExpansionTruncated(row.eventId, outcome)
+        }
         return outcome == ExpansionOutcome.Completed
     }
 

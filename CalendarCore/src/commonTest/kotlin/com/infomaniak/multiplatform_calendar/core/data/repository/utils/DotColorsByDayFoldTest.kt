@@ -149,6 +149,39 @@ class DotColorsByDayFoldTest {
     }
 
     @Test
+    fun sparseSubdailyExceptionsRetainExdateRdateAndMovedOverride() = runTest {
+        val excluded = LocalDateTime(2026, 6, 17, 8, 0)
+        val movedSlot = LocalDateTime(2026, 6, 19, 8, 0)
+        val movedTo = LocalDateTime(2026, 6, 20, 14, 0)
+        val added = LocalDateTime(2026, 6, 16, 13, 0)
+        val master = row(eventId = "event://sparse-exceptions", calendarColor = blue, startHour = 8, endHour = 9)
+            .copy(
+                rrule = RecurrenceRule(freq = Frequency.Hourly, interval = 48),
+                exDates = listOf(IcalDateValue.Zoned(excluded.toInstant(utc), utc.id)),
+                rDates = listOf(IcalDateValue.Zoned(added.toInstant(utc), utc.id)),
+                overrides = listOf(
+                    override(
+                        recurrenceKey = RecurrenceKey.Utc(movedSlot.toInstant(utc)),
+                        start = movedTo,
+                        end = LocalDateTime(2026, 6, 20, 15, 0),
+                        colorArgb = green,
+                    ),
+                ),
+            )
+        val actual = listOf(master).foldToDailyDotColors(
+            rangeStart = dayStart.toInstant(utc),
+            rangeEnd = LocalDateTime(2026, 6, 21, 0, 0).toInstant(utc),
+            timeZone = utc,
+        )
+        assertEquals(listOf(blue), actual.sourceColorsOn(dayStart))
+        assertEquals(listOf(blue), actual.sourceColorsOn(added))
+        assertNull(actual[excluded.date])
+        assertNull(actual[LocalDate(2026, 6, 18)])
+        assertNull(actual[movedSlot.date])
+        assertEquals(listOf(green), actual.sourceColorsOn(movedTo))
+    }
+
+    @Test
     fun denseRulesMatchOriginalOccurrenceExpansion() = runTest {
         val cases = listOf(
             RecurrenceRule(freq = Frequency.Secondly, interval = 1800),

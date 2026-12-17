@@ -204,6 +204,29 @@ class DotColorsByDayFoldTest {
 
 
     @Test
+    fun subdailyOverrideDoesNotKeepDotAtMovedSlot() = runTest {
+        val overridden = LocalDateTime(2026, 6, 16, 8, 0)
+        val moved = LocalDateTime(2026, 6, 17, 14, 0)
+        val master = row(eventId = "event://hourly-override", calendarColor = blue, startHour = 8, endHour = 9)
+            .copy(
+                rrule = RecurrenceRule(freq = Frequency.Hourly, interval = 24),
+                overrides = listOf(override(
+                    recurrenceKey = RecurrenceKey.Utc(overridden.toInstant(utc)),
+                    start = moved,
+                    end = LocalDateTime(2026, 6, 17, 15, 0),
+                    colorArgb = green,
+                )),
+            )
+        val actual = listOf(master).foldToDailyDotColors(
+            dayStart.toInstant(utc), LocalDateTime(2026, 6, 18, 0, 0).toInstant(utc), utc,
+        )
+        assertEquals(listOf(blue), actual.sourceColorsOn(dayStart))
+        assertNull(actual[overridden.date])
+        assertEquals(listOf(blue, green), actual.sourceColorsOn(moved))
+    }
+
+
+    @Test
     fun subdailyRuleRecordsEveryVisibleDayWithoutMaterializingAllOccurrences() = runTest {
         val master = row(eventId = "event://secondly", calendarColor = red, startHour = 8, endHour = 9)
             .copy(rrule = RecurrenceRule(freq = Frequency.Secondly))

@@ -40,7 +40,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -147,6 +149,34 @@ class DotColorsByDayFoldTest {
         assertEquals(master.referenceDailyDots(dayStart.toInstant(utc), end, utc), actual)
         assertEquals(listOf(red), actual.sourceColorsOn(LocalDateTime(2026, 6, 16, 0, 0)))
         assertEquals(listOf(red), actual.sourceColorsOn(LocalDateTime(2026, 6, 17, 0, 0)))
+    }
+
+
+    @Test
+    fun dailyScanPreservesOverlappingInstancesAcrossDstTransitions() = runTest {
+        val zone = TimeZone.of("Europe/Zurich")
+        val transitions = listOf(
+            LocalDateTime(2026, 3, 28, 23, 30),
+            LocalDateTime(2026, 10, 24, 23, 30),
+        )
+        for (start in transitions) {
+            val end = start.date.plus(3, DateTimeUnit.DAY).atStartOfDayIn(zone).toLocalDateTime(zone)
+            val master = row(eventId = "event://dst", calendarColor = green, startHour = 8, endHour = 9)
+                .copy(
+                    dtStart = start,
+                    dtEndEffective = LocalDateTime(start.date.plus(1, DateTimeUnit.DAY), LocalTime(0, 30)),
+                    startZoneId = zone.id,
+                    endZoneId = zone.id,
+                    rrule = RecurrenceRule(freq = Frequency.Hourly, interval = 2),
+                )
+            val from = start.toInstant(zone)
+            val to = end.toInstant(zone)
+            assertEquals(
+                master.referenceDailyDots(from, to, zone),
+                listOf(master).foldToDailyDotColors(from, to, zone),
+                "Mismatch over DST near $start",
+            )
+        }
     }
 
 

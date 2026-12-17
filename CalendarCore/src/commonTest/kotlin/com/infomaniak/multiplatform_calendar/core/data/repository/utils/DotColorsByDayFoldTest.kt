@@ -136,6 +136,21 @@ class DotColorsByDayFoldTest {
 
 
     @Test
+    fun longSubdailyInstanceMatchesOriginalExpansionAcrossMultipleDays() = runTest {
+        val master = row(eventId = "event://long-occurrence", calendarColor = red, startHour = 8, endHour = 9)
+            .copy(
+                dtEndEffective = LocalDateTime(2026, 6, 17, 9, 0),
+                rrule = RecurrenceRule(freq = Frequency.Hourly, interval = 48),
+            )
+        val end = LocalDateTime(2026, 6, 19, 0, 0).toInstant(utc)
+        val actual = listOf(master).foldToDailyDotColors(dayStart.toInstant(utc), end, utc)
+        assertEquals(master.referenceDailyDots(dayStart.toInstant(utc), end, utc), actual)
+        assertEquals(listOf(red), actual.sourceColorsOn(LocalDateTime(2026, 6, 16, 0, 0)))
+        assertEquals(listOf(red), actual.sourceColorsOn(LocalDateTime(2026, 6, 17, 0, 0)))
+    }
+
+
+    @Test
     fun subdailyRuleRecordsEveryVisibleDayWithoutMaterializingAllOccurrences() = runTest {
         val master = row(eventId = "event://secondly", calendarColor = red, startHour = 8, endHour = 9)
             .copy(rrule = RecurrenceRule(freq = Frequency.Secondly))

@@ -281,7 +281,8 @@ private fun DotOrderByDay.recordAdditionalOccurrences(
     }
 
     if (timing.recurrenceRule == null) {
-        record(timing.recurrenceKeyAt(timing.bounds.startWallClock, masterTiming.resolvedStartInstant(timing.bounds.startWallClock)))
+        val start = timing.bounds.startWallClock
+        record(timing.recurrenceKeyAt(start, masterTiming.resolvedStartInstant(start)))
     }
     for (rDate in timing.rDates) {
         rDate.toRecurrenceKey(timing)?.let(::record)

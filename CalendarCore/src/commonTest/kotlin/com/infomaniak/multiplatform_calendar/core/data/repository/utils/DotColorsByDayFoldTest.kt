@@ -182,6 +182,32 @@ class DotColorsByDayFoldTest {
     }
 
     @Test
+    fun sparseSubdailyTraversalMatchesRfcAcrossZurichDst() = runTest {
+        val zone = TimeZone.of("Europe/Zurich")
+        val starts = listOf(
+            LocalDateTime(2026, 3, 27, 8, 0),
+            LocalDateTime(2026, 10, 23, 8, 0),
+        )
+        for (start in starts) {
+            val master = row(eventId = "event://sparse-dst", calendarColor = blue, startHour = 8, endHour = 9)
+                .copy(
+                    dtStart = start,
+                    dtEndEffective = LocalDateTime(start.date, LocalTime(9, 0)),
+                    startZoneId = zone.id,
+                    endZoneId = zone.id,
+                    rrule = RecurrenceRule(freq = Frequency.Hourly, interval = 24),
+                )
+            val from = start.date.atStartOfDayIn(zone)
+            val until = start.date.plus(7, DateTimeUnit.DAY).atStartOfDayIn(zone)
+            assertEquals(
+                master.referenceDailyDots(from, until, zone),
+                listOf(master).foldToDailyDotColors(from, until, zone),
+                "Mismatch across Zurich DST for $start",
+            )
+        }
+    }
+
+    @Test
     fun denseRulesMatchOriginalOccurrenceExpansion() = runTest {
         val cases = listOf(
             RecurrenceRule(freq = Frequency.Secondly, interval = 1800),

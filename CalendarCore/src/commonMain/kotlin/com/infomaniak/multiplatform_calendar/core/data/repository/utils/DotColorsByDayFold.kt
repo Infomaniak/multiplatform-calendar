@@ -100,15 +100,9 @@ internal suspend fun List<EventDotColorInRange>.foldToDailyDotColors(
             continue
         }
 
-        // The sets scale with the number of exceptions, never the number of generated instances.
-        val overriddenKeys = if (row.overrides.isEmpty()) emptySet() else
-            HashSet<String>(row.overrides.size).also { keys ->
-                row.overrides.forEach { keys.add(it.recurrenceKey.canonical) }
-            }
-        val excludedKeys = if (timing.exDates.isEmpty()) emptySet() else
-            HashSet<String>(timing.exDates.size).also { keys ->
-                timing.exDates.forEach { it.toRecurrenceKey(timing)?.canonical?.let(keys::add) }
-            }
+        // Only exception keys are materialized. The RRULE instance stream allocates no occurrence list.
+        val overriddenKeys = row.overrides.canonicalKeySet { it.recurrenceKey.canonical }
+        val excludedKeys = timing.exDates.canonicalKeySet { it.toRecurrenceKey(timing)?.canonical }
 
         timing.recurrenceRule?.let { rule ->
             dotOrderByDay.recordRuleOccurrences(
@@ -132,6 +126,16 @@ internal suspend fun List<EventDotColorInRange>.foldToDailyDotColors(
     }
 
     return dotOrderByDay.toDotColorsByDay()
+}
+
+private inline fun <T> List<T>.canonicalKeySet(keyOf: (T) -> String?): Set<String> {
+    if (isEmpty()) return emptySet()
+    val keys = HashSet<String>(size)
+    for (item in this) {
+        val key = keyOf(item)
+        if (key != null) keys.add(key)
+    }
+    return keys
 }
 
 private fun EventDotColorInRange.toTiming() = EventTiming(

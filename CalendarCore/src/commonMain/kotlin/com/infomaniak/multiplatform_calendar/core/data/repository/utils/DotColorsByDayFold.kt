@@ -35,6 +35,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.toRecurrenc
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.recurrenceKeyAt
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.MasterTiming
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.RecurrenceExpander
+import com.infomaniak.multiplatform_calendar.core.domain.recurrence.RecurrenceScanBudget
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRule
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionLimits
@@ -179,7 +180,13 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
     limits: ExpansionLimits,
     onExpansionTruncated: (EventId, ExpansionOutcome) -> Unit,
 ) {
-    suspend fun scan(start: Instant, end: Instant, days: ClosedRange<LocalDate>, stopAtFirst: Boolean) {
+    suspend fun scan(
+        start: Instant,
+        end: Instant,
+        days: ClosedRange<LocalDate>,
+        stopAtFirst: Boolean,
+        budget: RecurrenceScanBudget? = null,
+    ): Boolean {
         var found = false
         val outcome = RecurrenceExpander.forEachInstance(
             master = timing,
@@ -190,6 +197,7 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
             limits = limits,
             // Streaming can consume any number of starts without growing a result buffer.
             stopWhen = if (stopAtFirst) ({ found }) else null,
+            scanBudget = budget,
         ) { startLocal, startInstant, endLocal ->
             val key = timing.recurrenceKeyAt(startLocal, startInstant)
             if (key.canonical !in excludedKeys && key.canonical !in overriddenKeys) {
@@ -206,6 +214,7 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
             }
         }
         if (outcome != ExpansionOutcome.Completed) onExpansionTruncated(row.eventId, outcome)
+        return outcome == ExpansionOutcome.Completed
     }
 
     if (rule.occurrenceCount != null || (
@@ -215,6 +224,8 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
         // candidates per day, and restarting MONTHLY/YEARLY per day would be quadratic.
         scan(rangeStart, rangeEnd, visibleDays, stopAtFirst = false)
     } else {
+        // Bound the total candidate work for this master, not independently per day.
+        val budget = RecurrenceScanBudget(limits.maxScannedInstances)
         var day = visibleDays.start
         while (day <= visibleDays.endInclusive) {
             currentCoroutineContext().ensureActive()
@@ -223,7 +234,7 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
             val dayEnd = LocalDateTime(nextDay, MIDNIGHT).toInstant(timeZone)
             val start = maxOf(rangeStart, dayStart)
             val end = minOf(rangeEnd, dayEnd)
-            if (start < end) scan(start, end, day..day, stopAtFirst = true)
+            if (start < end && !scan(start, end, day..day, stopAtFirst = true, budget = budget)) break
             day = nextDay
         }
     }

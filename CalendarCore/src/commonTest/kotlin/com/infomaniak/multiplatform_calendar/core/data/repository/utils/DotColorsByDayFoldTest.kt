@@ -24,6 +24,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.Calendar
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.DotColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventStatus
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventTiming
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.expandRecurrenceOccurrencesInWindow
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.lastInclusiveDay
@@ -177,6 +178,28 @@ class DotColorsByDayFoldTest {
                 "Mismatch over DST near $start",
             )
         }
+    }
+
+
+    @Test
+    fun cancelledSubdailyOverrideRemovesOnlyItsOwnSlot() = runTest {
+        val cancelled = LocalDateTime(2026, 6, 16, 8, 0)
+        val master = row(eventId = "event://cancelled", calendarColor = blue, startHour = 8, endHour = 9)
+            .copy(
+                rrule = RecurrenceRule(freq = Frequency.Hourly, interval = 24),
+                overrides = listOf(override(
+                    recurrenceKey = RecurrenceKey.Utc(cancelled.toInstant(utc)),
+                    start = cancelled,
+                    end = LocalDateTime(2026, 6, 16, 9, 0),
+                    colorArgb = null,
+                ).copy(status = EventStatus.CANCELLED)),
+            )
+        val actual = listOf(master).foldToDailyDotColors(
+            dayStart.toInstant(utc), LocalDateTime(2026, 6, 18, 0, 0).toInstant(utc), utc,
+        )
+        assertEquals(listOf(blue), actual.sourceColorsOn(dayStart))
+        assertNull(actual[cancelled.date])
+        assertEquals(listOf(blue), actual.sourceColorsOn(LocalDateTime(2026, 6, 17, 8, 0)))
     }
 
 

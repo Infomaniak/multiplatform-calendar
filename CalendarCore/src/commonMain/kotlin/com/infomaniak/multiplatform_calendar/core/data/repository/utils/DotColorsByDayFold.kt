@@ -59,9 +59,8 @@ import kotlin.time.Instant
  *
  * Only days that actually own events are kept; each maps to the [DotColor] entries of that day, reduced per
  * calendar **and** per color (see [DotColor]). Non-recurring rows are handled as direct spans; recurring masters
- * are expanded into occurrences (same expander as planning) and then each occurrence span is folded by day.
- * This keeps RRULE parity with the planning day-slice flow while staying lightweight (projection rows only, no
- * full domain event graph).
+ * stream their RFC instances directly into the daily reduction, without an occurrence list.
+ * This keeps RRULE parity with planning while avoiding a full domain event graph.
  *
  * Overrides are substituted exactly as in the planning flow, and for the same reason: the two views must agree on
  * which day owns an instance. A slot carrying an override is skipped, and the override dots its own days — with

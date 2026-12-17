@@ -224,10 +224,10 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
         return outcome == ExpansionOutcome.Completed
     }
 
-    val isDailyOrCoarser = rule.freq != Frequency.Secondly && rule.freq != Frequency.Minutely && rule.freq != Frequency.Hourly
-    if (rule.occurrenceCount != null || isDailyOrCoarser) {
-        // COUNT needs a single tally from DTSTART. Calendar frequencies already have few
-        // candidates per day, and restarting MONTHLY/YEARLY per day would be quadratic.
+    if (!rule.needsDailyPresenceScan()) {
+        // Sparse sub-daily rules also benefit from one streaming pass. Restarting the RFC
+        // walker for every day costs more than processing their few real instances.
+        // COUNT must stay on one pass so it is counted from DTSTART.
         scan(rangeStart, rangeEnd, visibleDays, stopAtFirst = false)
     } else {
         // Bound the total candidate work for this master, not independently per day.

@@ -208,6 +208,21 @@ class DotColorsByDayFoldTest {
     }
 
     @Test
+    fun timeSelectorsKeepConservativeDailyPath() = runTest {
+        val master = row(eventId = "event://filtered-adaptive", calendarColor = red, startHour = 8, endHour = 9)
+            .copy(rrule = RecurrenceRule(freq = Frequency.Hourly, interval = 24, byHour = listOf(23)))
+        val outcomes = mutableListOf<ExpansionOutcome>()
+        listOf(master).foldToDailyDotColors(
+            rangeStart = dayStart.toInstant(utc),
+            rangeEnd = LocalDateTime(2026, 6, 25, 0, 0).toInstant(utc),
+            timeZone = utc,
+            limits = ExpansionLimits(maxScannedPeriods = 3),
+            onExpansionTruncated = { _, outcome -> outcomes.add(outcome) },
+        )
+        assertEquals(listOf(ExpansionOutcome.StoppedBySharedPeriodBudget), outcomes)
+    }
+
+    @Test
     fun denseRulesMatchOriginalOccurrenceExpansion() = runTest {
         val cases = listOf(
             RecurrenceRule(freq = Frequency.Secondly, interval = 1800),

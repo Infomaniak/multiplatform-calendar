@@ -187,12 +187,14 @@ class DotColorsByDayFoldTest {
         val master = row(eventId = "event://cancelled", calendarColor = blue, startHour = 8, endHour = 9)
             .copy(
                 rrule = RecurrenceRule(freq = Frequency.Hourly, interval = 24),
-                overrides = listOf(override(
-                    recurrenceKey = RecurrenceKey.Utc(cancelled.toInstant(utc)),
-                    start = cancelled,
-                    end = LocalDateTime(2026, 6, 16, 9, 0),
-                    colorArgb = null,
-                ).copy(status = EventStatus.CANCELLED)),
+                overrides = listOf(
+                    override(
+                        recurrenceKey = RecurrenceKey.Utc(cancelled.toInstant(utc)),
+                        start = cancelled,
+                        end = LocalDateTime(2026, 6, 16, 9, 0),
+                        colorArgb = null,
+                    ).copy(status = EventStatus.CANCELLED),
+                ),
             )
         val actual = listOf(master).foldToDailyDotColors(
             dayStart.toInstant(utc), LocalDateTime(2026, 6, 18, 0, 0).toInstant(utc), utc,
@@ -210,12 +212,14 @@ class DotColorsByDayFoldTest {
         val master = row(eventId = "event://hourly-override", calendarColor = blue, startHour = 8, endHour = 9)
             .copy(
                 rrule = RecurrenceRule(freq = Frequency.Hourly, interval = 24),
-                overrides = listOf(override(
-                    recurrenceKey = RecurrenceKey.Utc(overridden.toInstant(utc)),
-                    start = moved,
-                    end = LocalDateTime(2026, 6, 17, 15, 0),
-                    colorArgb = green,
-                )),
+                overrides = listOf(
+                    override(
+                        recurrenceKey = RecurrenceKey.Utc(overridden.toInstant(utc)),
+                        start = moved,
+                        end = LocalDateTime(2026, 6, 17, 15, 0),
+                        colorArgb = green,
+                    ),
+                ),
             )
         val actual = listOf(master).foldToDailyDotColors(
             dayStart.toInstant(utc), LocalDateTime(2026, 6, 18, 0, 0).toInstant(utc), utc,

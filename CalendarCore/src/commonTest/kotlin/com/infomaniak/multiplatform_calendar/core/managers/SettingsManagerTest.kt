@@ -27,7 +27,7 @@ import com.infomaniak.multiplatform_calendar.core.data.remote.AuthDataSource
 import com.infomaniak.multiplatform_calendar.core.data.remote.SyncedSettingsRemoteDataSource
 import com.infomaniak.multiplatform_calendar.core.data.repository.AccountRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.CalendarRepository
-import com.infomaniak.multiplatform_calendar.core.data.repository.SettingsRepository
+import com.infomaniak.multiplatform_calendar.core.data.repository.LocalSettingsRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.SyncedSettingsRepository
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.AlarmAction
@@ -86,7 +86,7 @@ class SettingsManagerTest : RobolectricTestsBase() {
             accountRepository = accountRepository,
             calendarRepository = calendarRepository,
             syncedSettingsRepository = syncedSettingsRepository,
-            settingsRepository = SettingsRepository(database.settingsDao()),
+            localSettingsRepository = LocalSettingsRepository(database.settingsDao()),
             sdkCaller = SdkCaller(NoOpCrashReport),
         )
     }

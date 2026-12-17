@@ -22,7 +22,7 @@ import com.infomaniak.multiplatform_calendar.core.data.local.CalendarDatabase
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.AccountEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.CalendarEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.getCalendarDatabase
-import com.infomaniak.multiplatform_calendar.core.data.repository.SettingsRepository
+import com.infomaniak.multiplatform_calendar.core.data.repository.LocalSettingsRepository
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.domain.model.settings.CalendarNotificationSettings
 import com.infomaniak.multiplatform_calendar.core.domain.model.settings.NotificationTopic
@@ -37,16 +37,16 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class SettingsRepositoryTest : RobolectricTestsBase() {
+class LocalSettingsRepositoryTest : RobolectricTestsBase() {
 
     private lateinit var database: CalendarDatabase
-    private lateinit var repository: SettingsRepository
+    private lateinit var repository: LocalSettingsRepository
 
     @BeforeTest
     fun setUp() {
         val databaseConfig = DatabaseProviderFactory.createTestDatabaseConfig()
         database = databaseConfig.getCalendarDatabase(driver = DatabaseProviderFactory.driver(), inMemory = true)
-        repository = SettingsRepository(database.settingsDao())
+        repository = LocalSettingsRepository(database.settingsDao())
     }
 
     @AfterTest

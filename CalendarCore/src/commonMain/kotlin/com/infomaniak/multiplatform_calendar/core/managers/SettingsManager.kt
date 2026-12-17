@@ -20,8 +20,8 @@ package com.infomaniak.multiplatform_calendar.core.managers
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toLog
 import com.infomaniak.multiplatform_calendar.core.data.repository.AccountRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.CalendarRepository
+import com.infomaniak.multiplatform_calendar.core.data.repository.LocalSettingsRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.MAX_DEFAULT_REMINDERS
-import com.infomaniak.multiplatform_calendar.core.data.repository.SettingsRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.SyncedSettingsRepository
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.toLog
@@ -57,21 +57,21 @@ public class SettingsManager internal constructor(
     private val accountRepository: AccountRepository,
     private val calendarRepository: CalendarRepository,
     private val syncedSettingsRepository: SyncedSettingsRepository,
-    private val settingsRepository: SettingsRepository,
+    private val localSettingsRepository: LocalSettingsRepository,
     private val sdkCaller: SdkCaller,
 ) {
 
     /** `true` by default, and while the account is unknown. */
     public fun observeAccountNotificationsEnabled(accountId: AccountId): Flow<Boolean> {
         return sdkCaller.flow(operation = "observe account notifications enabled", accountId.toLog()) {
-            settingsRepository.observeAccountNotificationsEnabled(accountId)
+            localSettingsRepository.observeAccountNotificationsEnabled(accountId)
         }
     }
 
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun setAccountNotificationsEnabled(accountId: AccountId, enabled: Boolean): Unit = withContext(Dispatchers.Default) {
         sdkCaller(operation = "set account notifications enabled", accountId.toLog(), "enabled" to "$enabled") {
-            settingsRepository.setAccountNotificationsEnabled(accountId, enabled)
+            localSettingsRepository.setAccountNotificationsEnabled(accountId, enabled)
         }
     }
 
@@ -83,7 +83,7 @@ public class SettingsManager internal constructor(
                 if (accountIds.isEmpty()) {
                     flowOf(emptyMap())
                 } else {
-                    settingsRepository.observeCalendarNotificationSettings(accountIds)
+                    localSettingsRepository.observeCalendarNotificationSettings(accountIds)
                 }
             }
         }
@@ -92,7 +92,7 @@ public class SettingsManager internal constructor(
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun setCalendarNotificationsEnabled(calendarId: CalendarId, enabled: Boolean): Unit = withContext(Dispatchers.Default) {
         sdkCaller(operation = "set calendar notifications enabled", calendarId.toLog(), "enabled" to "$enabled") {
-            settingsRepository.setCalendarNotificationsEnabled(calendarId, enabled)
+            localSettingsRepository.setCalendarNotificationsEnabled(calendarId, enabled)
         }
     }
 
@@ -108,7 +108,7 @@ public class SettingsManager internal constructor(
             "topic" to "$topic",
             "enabled" to "$enabled",
         ) {
-            settingsRepository.setCalendarNotificationTopicEnabled(calendarId, topic, enabled)
+            localSettingsRepository.setCalendarNotificationTopicEnabled(calendarId, topic, enabled)
         }
     }
 

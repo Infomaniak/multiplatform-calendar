@@ -250,10 +250,13 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
         return outcome == ExpansionOutcome.Completed
     }
 
-    if (!rule.needsDailyPresenceScan()) {
+    if (!rule.needsDailyPresenceScan() || (!row.isAllDay && row.dtStart == row.dtEndEffective)) {
         // Sparse sub-daily rules also benefit from one streaming pass. Restarting the RFC
         // walker for every day costs more than processing their few real instances.
         // COUNT must stay on one pass so it is counted from DTSTART.
+        // A zero-duration timed instance landing on an internal midnight starts at the
+        // previous per-day window's end and ends at the next one's start, so it fits no
+        // per-day window; those series keep the original range boundaries instead.
         scan(rangeStart, rangeEnd, visibleDays, stopAtFirst = false)
     } else {
         // Bound the total candidate work for this master, not independently per day.

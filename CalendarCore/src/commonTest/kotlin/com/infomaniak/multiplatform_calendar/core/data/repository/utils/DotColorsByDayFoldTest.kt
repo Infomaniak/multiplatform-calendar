@@ -238,6 +238,31 @@ class DotColorsByDayFoldTest {
     }
 
     @Test
+    fun zeroDurationInstancesDotTheirInternalMidnightDays() = runTest {
+        val zone = TimeZone.of("Europe/Zurich")
+        val rules = listOf(
+            RecurrenceRule(freq = Frequency.Hourly, interval = 1),
+            RecurrenceRule(freq = Frequency.Hourly, interval = 24, byHour = listOf(0)),
+        )
+        for (rule in rules) {
+            val master = row(eventId = "event://zero-duration", calendarColor = red, startHour = 0, endHour = 0)
+                .copy(startZoneId = zone.id, endZoneId = zone.id, rrule = rule)
+            val from = LocalDateTime(2026, 6, 15, 0, 0).toInstant(zone)
+            val until = LocalDateTime(2026, 6, 18, 0, 0).toInstant(zone)
+            val actual = listOf(master).foldToDailyDotColors(from, until, zone)
+            assertEquals(
+                master.referenceDailyDots(from, until, zone),
+                actual,
+                "Midnight mismatch for $rule",
+            )
+            // Zero-duration instances landing exactly on internal midnights must still dot
+            // those days; per-day windows otherwise reject both of their edges.
+            assertEquals(listOf(red), actual.sourceColorsOn(LocalDateTime(2026, 6, 16, 0, 0)), "Jun 16 for $rule")
+            assertEquals(listOf(red), actual.sourceColorsOn(LocalDateTime(2026, 6, 17, 0, 0)), "Jun 17 for $rule")
+        }
+    }
+
+    @Test
     fun timeSelectorsKeepConservativeDailyPath() = runTest {
         val master = row(eventId = "event://filtered-adaptive", calendarColor = red, startHour = 8, endHour = 9)
             .copy(rrule = RecurrenceRule(freq = Frequency.Hourly, interval = 24, byHour = listOf(23)))

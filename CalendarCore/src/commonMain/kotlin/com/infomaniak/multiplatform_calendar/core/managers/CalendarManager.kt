@@ -47,6 +47,8 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.toLog
 import com.infomaniak.multiplatform_calendar.core.domain.model.exceptions.CalendarSdkException
 import com.infomaniak.multiplatform_calendar.core.domain.model.month.MonthEvents
+import com.infomaniak.multiplatform_calendar.core.domain.model.sync.SyncOutcome
+import com.infomaniak.multiplatform_calendar.core.domain.model.sync.SyncPolicy
 import com.infomaniak.multiplatform_calendar.core.extensions.SyncResult
 import com.infomaniak.multiplatform_calendar.core.extensions.syncAccountsWithRestartingCollection
 import com.infomaniak.multiplatform_calendar.core.extensions.syncCurrentAccounts
@@ -307,9 +309,30 @@ public class CalendarManager internal constructor(
      */
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun syncEvents() {
-        sdkCaller(operation = "sync events for all accounts") {
-            syncCoordinator.runConflated {
-                runSyncEventsPass()
+        syncEvents(policy = SyncPolicy.Conflate)
+    }
+
+    /**
+     * Synchronizes events across all accounts according to [policy].
+     *
+     * @return The outcome of this synchronization request.
+     */
+    @Throws(CancellationException::class, CalendarSdkException::class)
+    public suspend fun syncEvents(policy: SyncPolicy): SyncOutcome = sdkCaller(
+        operation = "sync events for all accounts",
+    ) {
+        when (policy) {
+            SyncPolicy.Conflate -> {
+                syncCoordinator.runConflated {
+                    runSyncEventsPass()
+                }
+                SyncOutcome.Completed
+            }
+
+            SyncPolicy.SkipIfRunning -> {
+                syncCoordinator.runIfIdle {
+                    runSyncEventsPass()
+                }
             }
         }
     }

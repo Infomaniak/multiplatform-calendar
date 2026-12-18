@@ -140,9 +140,18 @@ interface CalendarSyncRemoteSource {
         stamp: String,
     ): RemoteDavEvent
 
-    /** Create a new event. Returns the server-assigned URL + etag. */
+    /**
+     * Create a new event. Returns the server-assigned URL + etag.
+     *
+     * [notifyAttendees] tells the server whether to email the attendees about it.
+     */
     @Throws(CancellationException::class, CaldavBridgeException::class)
-    suspend fun createEvent(credentials: DavAccount, calendarUrl: String, icsData: String): RemoteDavEventRef
+    suspend fun createEvent(
+        credentials: DavAccount,
+        calendarUrl: String,
+        icsData: String,
+        notifyAttendees: Boolean,
+    ): RemoteDavEventRef
 
     /**
      * Create an imported event at the URL its [uid] gives it, unless the calendar already holds a resource
@@ -151,11 +160,25 @@ interface CalendarSyncRemoteSource {
     @Throws(CancellationException::class, CaldavBridgeException::class)
     suspend fun importEvent(credentials: DavAccount, calendarUrl: String, uid: String, icsData: String): RemoteImportedEvent
 
-    /** Update an existing event (identified by its URL + etag for conflict detection). */
+    /**
+     * Update an existing event (identified by its URL + etag for conflict detection).
+     *
+     * [notifyAttendees] tells the server whether to email the attendees about it.
+     */
     @Throws(CancellationException::class, CaldavBridgeException::class)
-    suspend fun updateEvent(credentials: DavAccount, eventUrl: String, etag: String, icsData: String): RemoteDavEventRef
+    suspend fun updateEvent(
+        credentials: DavAccount,
+        eventUrl: String,
+        etag: String,
+        icsData: String,
+        notifyAttendees: Boolean,
+    ): RemoteDavEventRef
 
-    /** Delete an event (identified by its URL + etag). */
+    /**
+     * Delete an event (identified by its URL + etag).
+     *
+     * [notifyAttendees] tells the server whether to email the attendees about it.
+     */
     @Throws(CancellationException::class, CaldavBridgeException::class)
-    suspend fun deleteEvent(credentials: DavAccount, eventUrl: String, etag: String)
+    suspend fun deleteEvent(credentials: DavAccount, eventUrl: String, etag: String, notifyAttendees: Boolean)
 }

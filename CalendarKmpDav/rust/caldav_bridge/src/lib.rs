@@ -50,6 +50,8 @@ mod bookable_tests;
 #[cfg(test)]
 mod classification_tests;
 #[cfg(test)]
+mod event_requests_tests;
+#[cfg(test)]
 mod events_tests;
 #[cfg(test)]
 mod import_tests;
@@ -57,6 +59,8 @@ mod import_tests;
 mod import_write_tests;
 #[cfg(test)]
 mod meet_room_tests;
+#[cfg(test)]
+mod notify_attendees_tests;
 #[cfg(test)]
 mod participation_tests;
 #[cfg(test)]

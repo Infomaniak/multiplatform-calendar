@@ -16,6 +16,9 @@ uniffi = { version = "0.32.0", features = ["tokio"] }
 thiserror = "2"
 icalendar = { version = "0.17.10", features = ["parser"] }
 
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "net", "io-util"] }
+
 [profile.release]
 lto = true
 opt-level = "s"

@@ -1,5 +1,5 @@
 use http::{Response, StatusCode};
-use crate::import_write::{is_already_held, prepare_import_ics, resource_name};
+use crate::import_write::{import_put_headers, is_already_held, prepare_import_ics, resource_name};
 use crate::models::ImportCleanup;
 
 const KEEP_ALL: ImportCleanup = ImportCleanup { drops_rrule: false, drops_rdates: false, drops_exdates: false };
@@ -76,4 +76,12 @@ fn reads_an_existing_resource_or_uid_as_already_held() {
     assert!(is_already_held(&response(StatusCode::CONFLICT, uid_conflict)));
     assert!(!is_already_held(&response(StatusCode::FORBIDDEN, "")));
     assert!(!is_already_held(&response(StatusCode::CREATED, "")));
+}
+
+#[test]
+fn import_creates_the_event_without_notifying_the_attendees() {
+    let headers = import_put_headers(&event_with("")).unwrap();
+
+    assert_eq!(headers.get("X-Infomaniak-Notify-Attendees").unwrap(), "false");
+    assert_eq!(headers.get("If-None-Match").unwrap(), "*");
 }

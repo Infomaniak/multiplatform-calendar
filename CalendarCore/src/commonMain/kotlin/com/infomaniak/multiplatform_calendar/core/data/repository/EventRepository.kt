@@ -370,10 +370,10 @@ internal class EventRepository(
         return accountDao.getAccountIdByEventId(eventId) ?: error("Event $eventId not found")
     }
 
-    suspend fun createEvent(credentials: DavAccount, data: EventEditData): OccurrenceId {
+    suspend fun createEvent(credentials: DavAccount, data: EventEditData, notifyAttendees: Boolean): OccurrenceId {
         val now = Clock.System.now().toICalUtcDateTime()
         val built = caldavClient.buildEventIcs(data.toRemoteEdit(stamp = now, previous = null))
-        val ref = caldavClient.createEvent(credentials, data.calendarId.url, built.icsData)
+        val ref = caldavClient.createEvent(credentials, data.calendarId.url, built.icsData, notifyAttendees)
         val eventId = persistWrite(credentials, data.calendarId, written = built, ref = ref)
         // Update the calendar visibility if the event is created in a hidden calendar.
         calendarDao.ensureCalendarVisible(data.calendarId)
@@ -385,6 +385,7 @@ internal class EventRepository(
         destinationCredentials: DavAccount,
         eventId: EventId,
         data: EventEditData,
+        notifyAttendees: Boolean,
     ): EventId? {
         val initial = eventDao.getEventWithRawIcs(eventId) ?: return null
         val before = initial.event.toEditData().copy(alarms = AlarmListEdit.Replace(initial.event.content.alarms.toDomain()))
@@ -401,7 +402,15 @@ internal class EventRepository(
                 icsData = previousIcs,
                 edit = edit.toRemoteEdit(stamp = now, previous = entity, alarmOrigin = initial.event.content.alarms),
             )
-            writePatchedEvent(sourceCredentials, destinationCredentials, eventId, entity, edit, patched)
+            writePatchedEvent(
+                sourceCredentials,
+                destinationCredentials,
+                eventId,
+                entity,
+                edit,
+                patched,
+                notifyAttendees,
+            )
         }
     }
 
@@ -413,12 +422,13 @@ internal class EventRepository(
         entity: EventEntity,
         data: EventEditData,
         patched: RemoteDavEvent,
+        notifyAttendees: Boolean,
     ): EventId {
         return if (data.calendarId == entity.calendarId) {
-            val ref = updateEventRemote(sourceCredentials, eventId, entity.etag, patched.icsData)
+            val ref = updateEventRemote(sourceCredentials, eventId, entity.etag, patched.icsData, notifyAttendees)
             persistWrite(sourceCredentials, entity.calendarId, written = patched, ref = ref)
         } else {
-            updateCrossCalendarEvent(sourceCredentials, destinationCredentials, entity, data, patched)
+            updateCrossCalendarEvent(sourceCredentials, destinationCredentials, entity, data, patched, notifyAttendees)
         }
     }
 
@@ -456,7 +466,7 @@ internal class EventRepository(
             }
             when (target.scope) {
                 RecurrenceScope.ThisOccurrence -> excludeOccurrence(credentials, occurrenceId, snapshot)
-                RecurrenceScope.ThisAndFollowing -> truncateSeriesFrom(credentials, occurrenceId, snapshot)
+                RecurrenceScope.ThisAndFollowing -> truncateSeriesFrom(credentials, occurrenceId, snapshot, notifyAttendees = true)
                 RecurrenceScope.AllOccurrences -> error("Whole-resource deletes are handled separately")
             }
         }
@@ -507,7 +517,7 @@ internal class EventRepository(
                 knownOverrides = overrides,
             ),
         )
-        val ref = updateEventRemote(credentials, masterId, entity.etag, patched.icsData)
+        val ref = updateEventRemote(credentials, masterId, entity.etag, patched.icsData, notifyAttendees = true)
         persistWrite(credentials, entity.calendarId, written = patched, ref = ref)
     }
 
@@ -523,6 +533,7 @@ internal class EventRepository(
         credentials: DavAccount,
         occurrenceId: OccurrenceId.Recurrence,
         snapshot: EventWithRawIcs,
+        notifyAttendees: Boolean,
     ) {
         val masterId = occurrenceId.masterId
         val (entity, previousIcs, overrides) = snapshot
@@ -531,7 +542,7 @@ internal class EventRepository(
         val zone = TimeZone.currentSystemDefault()
         val pivotStart = occurrenceId.recurrenceKey.toLocalStart(timing, zone) ?: return
         val truncated = timing.truncateBefore(pivotStart, zone)
-            ?: return deleteEventRemoteAndLocal(credentials, masterId, entity.etag)
+            ?: return deleteEventRemoteAndLocal(credentials, masterId, entity.etag, notifyAttendees)
 
         val now = Clock.System.now().toICalUtcDateTime()
         val patched = caldavClient.patchEventIcs(
@@ -547,7 +558,7 @@ internal class EventRepository(
                 knownOverrides = overrides,
             ),
         )
-        val ref = updateEventRemote(credentials, masterId, entity.etag, patched.icsData)
+        val ref = updateEventRemote(credentials, masterId, entity.etag, patched.icsData, notifyAttendees)
         persistWrite(credentials, entity.calendarId, written = patched, ref = ref)
     }
 
@@ -560,11 +571,18 @@ internal class EventRepository(
         destinationCredentials: DavAccount,
         target: OccurrenceTarget,
         data: EventEditData,
+        notifyAttendees: Boolean,
     ): OccurrenceId? {
         val written = when (target) {
-            is OccurrenceTarget.Recurring -> updateRecurringEvent(target, sourceCredentials, destinationCredentials, data)
-            else -> updateEvent(sourceCredentials, destinationCredentials, target.occurrenceId.masterId, data)
-                ?.let(OccurrenceId::Master)
+            is OccurrenceTarget.Recurring ->
+                updateRecurringEvent(target, sourceCredentials, destinationCredentials, data, notifyAttendees)
+            else -> updateEvent(
+                sourceCredentials,
+                destinationCredentials,
+                target.occurrenceId.masterId,
+                data,
+                notifyAttendees,
+            )?.let(OccurrenceId::Master)
         }
 
         calendarDao.ensureCalendarVisible(data.calendarId)
@@ -576,14 +594,17 @@ internal class EventRepository(
         sourceCredentials: DavAccount,
         destinationCredentials: DavAccount,
         data: EventEditData,
+        notifyAttendees: Boolean,
     ): OccurrenceId? {
         val occurrenceId = target.recurrenceId
         return when (target.scope) {
-            RecurrenceScope.AllOccurrences -> updateSeriesFrom(sourceCredentials, destinationCredentials, occurrenceId, data)
-                ?.let(OccurrenceId::Master)
-            RecurrenceScope.ThisOccurrence -> overrideOccurrence(sourceCredentials, occurrenceId, data)
-            RecurrenceScope.ThisAndFollowing -> splitSeriesAt(sourceCredentials, destinationCredentials, occurrenceId, data)
-                ?.let(OccurrenceId::Master)
+            RecurrenceScope.AllOccurrences ->
+                updateSeriesFrom(sourceCredentials, destinationCredentials, occurrenceId, data, notifyAttendees)
+                    ?.let(OccurrenceId::Master)
+            RecurrenceScope.ThisOccurrence -> overrideOccurrence(sourceCredentials, occurrenceId, data, notifyAttendees)
+            RecurrenceScope.ThisAndFollowing ->
+                splitSeriesAt(sourceCredentials, destinationCredentials, occurrenceId, data, notifyAttendees)
+                    ?.let(OccurrenceId::Master)
         }
     }
 
@@ -607,6 +628,7 @@ internal class EventRepository(
         destinationCredentials: DavAccount,
         occurrenceId: OccurrenceId.Recurrence,
         data: EventEditData,
+        notifyAttendees: Boolean,
     ): EventId? {
         val masterId = occurrenceId.masterId
         val snapshot = eventDao.getEventWithRawIcs(masterId) ?: return null
@@ -618,7 +640,9 @@ internal class EventRepository(
         if (master.excludes(pivotStart)) return null
         val split = master.splitAt(pivotStart, defaultZone = zone)
         // Nothing precedes the pivot, so there is no head to leave behind: the whole series is moving.
-        if (split.head == null) return updateSeriesFrom(sourceCredentials, destinationCredentials, occurrenceId, data)
+        if (split.head == null) {
+            return updateSeriesFrom(sourceCredentials, destinationCredentials, occurrenceId, data, notifyAttendees)
+        }
         require(split.pivotFollowsTheRule) {
             "Cannot split $masterId at an occurrence its rule does not generate: re-anchoring on it would move the rest"
         }
@@ -636,10 +660,11 @@ internal class EventRepository(
             source = SeriesSource(sourceIcs, pivotSeed?.toRemoteRecurrenceId(master)),
             seedContent = seedContent,
             alarmOrigin = alarmOrigin,
+            notifyAttendees = notifyAttendees,
         )
 
         // What the master keeps is exactly what a "delete this and following" would have left it.
-        truncateSeriesFrom(sourceCredentials, occurrenceId, snapshot)
+        truncateSeriesFrom(sourceCredentials, occurrenceId, snapshot, notifyAttendees)
         return tailId
     }
 
@@ -675,6 +700,7 @@ internal class EventRepository(
         source: SeriesSource,
         seedContent: EventContentEntity,
         alarmOrigin: List<AlarmEntity>,
+        notifyAttendees: Boolean,
     ): EventId {
         val stamp = Clock.System.now().toICalUtcDateTime()
         val built = caldavClient.buildEventIcs(
@@ -685,7 +711,7 @@ internal class EventRepository(
         val resource = carryOverridesInto(built, carried, tail, tailAlarms, stamp, source)
         val calendarId = tail.data.calendarId
 
-        val ref = caldavClient.createEvent(credentials, calendarUrl = calendarId.url, resource.icsData)
+        val ref = caldavClient.createEvent(credentials, calendarUrl = calendarId.url, resource.icsData, notifyAttendees)
         return persistWrite(credentials, calendarId, written = resource, ref = ref)
     }
 
@@ -863,6 +889,7 @@ internal class EventRepository(
         destinationCredentials: DavAccount,
         occurrenceId: OccurrenceId.Recurrence,
         data: EventEditData,
+        notifyAttendees: Boolean,
     ): EventId? {
         val initial = eventDao.getEventWithRawIcs(occurrenceId.masterId) ?: return null
         val originOverride = initial.overrides.firstOrNull { it.recurrenceKey == occurrenceId.recurrenceKey }
@@ -889,6 +916,7 @@ internal class EventRepository(
                 requested = data,
                 data = effective,
                 shownAlarms = originAlarms,
+                notifyAttendees = notifyAttendees,
             )
         }
     }
@@ -903,6 +931,7 @@ internal class EventRepository(
         requested: EventEditData,
         data: EventEditData,
         shownAlarms: List<AlarmEntity>,
+        notifyAttendees: Boolean,
     ): EventId? {
         val masterId = occurrenceId.masterId
         val (entity, previousIcs, overrides) = snapshot
@@ -941,7 +970,15 @@ internal class EventRepository(
             )
         }
 
-        return writePatchedEvent(sourceCredentials, destinationCredentials, masterId, entity, masterEdit, patched)
+        return writePatchedEvent(
+            sourceCredentials,
+            destinationCredentials,
+            masterId,
+            entity,
+            masterEdit,
+            patched,
+            notifyAttendees,
+        )
     }
 
     /**
@@ -955,6 +992,7 @@ internal class EventRepository(
         credentials: DavAccount,
         occurrenceId: OccurrenceId.Recurrence,
         data: EventEditData,
+        notifyAttendees: Boolean,
     ): OccurrenceId? {
         val initial = eventDao.getEventWithRawIcs(occurrenceId.masterId) ?: return null
         require(data.calendarId == initial.event.calendarId) {
@@ -971,7 +1009,7 @@ internal class EventRepository(
                 val current = occurrenceEditData(snapshot.event, occurrenceId, existing) ?: throw conflict
                 rebaseEdit(origin, data, current)
             }
-            writeOverride(credentials, occurrenceId, snapshot, existing, edit, originAlarms)
+            writeOverride(credentials, occurrenceId, snapshot, existing, edit, originAlarms, notifyAttendees)
         }
     }
 
@@ -982,6 +1020,7 @@ internal class EventRepository(
         existing: EventOverrideEntity?,
         data: EventEditData,
         originAlarms: List<AlarmEntity>,
+        notifyAttendees: Boolean,
     ): OccurrenceId? {
         val masterId = occurrenceId.masterId
         val (entity, previousIcs) = snapshot
@@ -1008,7 +1047,7 @@ internal class EventRepository(
                 alarmOrigin = originAlarms,
             ),
         )
-        val ref = updateEventRemote(credentials, masterId, entity.etag, patched.icsData)
+        val ref = updateEventRemote(credentials, masterId, entity.etag, patched.icsData, notifyAttendees)
         persistWrite(credentials, entity.calendarId, written = patched, ref = ref)
         return occurrenceId
     }
@@ -1158,14 +1197,19 @@ internal class EventRepository(
             eventId = eventId,
             calendarId = calendarId,
             missingIsSuccess = true,
-            firstAttempt = { deleteEventRemoteAndLocal(credentials, eventId, etag) },
+            firstAttempt = { deleteEventRemoteAndLocal(credentials, eventId, etag, notifyAttendees = true) },
         ) { remote, _ ->
-            deleteEventRemoteAndLocal(credentials, eventId, remote.etag)
+            deleteEventRemoteAndLocal(credentials, eventId, remote.etag, notifyAttendees = true)
         }
     }
 
-    private suspend fun deleteEventRemoteAndLocal(credentials: DavAccount, eventId: EventId, etag: String) {
-        deleteEventRemote(credentials, eventId, etag)
+    private suspend fun deleteEventRemoteAndLocal(
+        credentials: DavAccount,
+        eventId: EventId,
+        etag: String,
+        notifyAttendees: Boolean,
+    ) {
+        deleteEventRemote(credentials, eventId, etag, notifyAttendees)
         eventDao.deleteEvent(eventId)
     }
 
@@ -1174,20 +1218,23 @@ internal class EventRepository(
         eventId: EventId,
         etag: String,
         icsData: String,
+        notifyAttendees: Boolean,
     ): RemoteDavEventRef {
         return caldavClient.updateEvent(
             credentials = credentials,
             eventUrl = eventId.url,
             etag = etag,
             icsData = icsData,
+            notifyAttendees = notifyAttendees,
         )
     }
 
-    private suspend fun deleteEventRemote(credentials: DavAccount, eventId: EventId, etag: String) {
+    private suspend fun deleteEventRemote(credentials: DavAccount, eventId: EventId, etag: String, notifyAttendees: Boolean) {
         caldavClient.deleteEvent(
             credentials = credentials,
             eventUrl = eventId.url,
             etag = etag,
+            notifyAttendees = notifyAttendees,
         )
     }
 
@@ -1218,6 +1265,7 @@ internal class EventRepository(
             eventId = masterId,
             etag = entity.etag,
             icsData = patched.icsData,
+            notifyAttendees = true,
         )
         persistWrite(credentials, entity.calendarId, written = patched, ref = ref)
         return true
@@ -1253,10 +1301,11 @@ internal class EventRepository(
         entity: EventEntity,
         data: EventEditData,
         patched: RemoteDavEvent,
+        notifyAttendees: Boolean,
     ): EventId {
-        val ref = caldavClient.createEvent(destinationCredentials, data.calendarId.url, patched.icsData)
+        val ref = caldavClient.createEvent(destinationCredentials, data.calendarId.url, patched.icsData, notifyAttendees)
         val eventId = persistWrite(destinationCredentials, data.calendarId, written = patched, ref = ref)
-        deleteEventRemoteAndLocal(sourceCredentials, entity.id, entity.etag)
+        deleteEventRemoteAndLocal(sourceCredentials, entity.id, entity.etag, notifyAttendees)
         return eventId
     }
 

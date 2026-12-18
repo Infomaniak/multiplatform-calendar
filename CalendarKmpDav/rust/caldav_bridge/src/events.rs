@@ -2,8 +2,10 @@
 
 use icalendar::{Calendar, CalendarComponent, Component, Property};
 use icalendar::parser::{self, read_calendar, unfold};
-use http::Uri;
+use http::header::{self, HeaderMap, HeaderValue};
+use http::{Method, Response, Uri};
 use std::collections::HashSet;
+use fast_dav_rs::caldav::{validate_icalendar, ICAL_CONTENT_TYPE};
 use fast_dav_rs::webdav::normalize_etag;
 use crate::alarms::{is_uneditable_valarm, parse_alarms, splice_alarms_into_vevent, strip_editable_valarms_in_vevent};
 use crate::attendees::{apply_attendees_change, apply_organizer_change};
@@ -1040,50 +1042,127 @@ pub async fn calendar_multiget(
         .collect())
 }
 
-/// Create a new event. Returns the server-assigned URL + etag.
-#[uniffi::export(async_runtime = "tokio")]
-pub async fn create_event(account: DavAccount, calendar_url: &str, ics_data: &str) -> Result<EventResourceRef, CaldavError> {
-    let cli = client(&account)?;
-    let body = bytes::Bytes::from(ics_data.as_bytes().to_vec());
+/// `fast-dav-rs` conditional writes take no extra header, so the event writes carrying this one are rebuilt here:
+/// once https://github.com/Goopil/fast-dav-rs/issues/288 lands, use them instead of [`event_put_headers`],
+/// [`event_delete_headers`] and [`send_event_put`].
+const NOTIFY_ATTENDEES_HEADER: &str = "X-Infomaniak-Notify-Attendees";
 
-    let uid = uuid::Uuid::new_v4();
-    let path = format!("{}/{uid}.ics", calendar_url.trim_end_matches('/'));
-    let resp = cli.put_if_none_match(&path, body)
-        .await.map_err(|error| map_fast_dav_error("Create", error))?;
-    ensure_success("Create", &resp)?;
+/// Precondition guarding an event `PUT` against overwriting a concurrent change.
+pub(crate) enum PutPrecondition<'a> {
+    Absent,
+    Matches { etag: &'a str },
+}
+
+pub(crate) fn event_put_headers(
+    context: &str,
+    ics_data: &str,
+    precondition: PutPrecondition,
+    notify_attendees: bool,
+) -> Result<HeaderMap, CaldavError> {
+    validate_icalendar(ics_data.as_bytes()).map_err(|error| map_fast_dav_error(context, error))?;
+
+    let mut headers = HeaderMap::new();
+    let content_type = HeaderValue::from_str(&format!("{ICAL_CONTENT_TYPE}; version=2.0"))
+        .map_err(|error| bridge_error(context, error))?;
+    headers.insert(header::CONTENT_TYPE, content_type);
+    let (name, value) = match precondition {
+        PutPrecondition::Absent => (header::IF_NONE_MATCH, HeaderValue::from_static("*")),
+        PutPrecondition::Matches { etag } => (header::IF_MATCH, strong_etag_value(context, etag)?),
+    };
+    headers.insert(name, value);
+    insert_notify_attendees(&mut headers, notify_attendees);
+    Ok(headers)
+}
+
+pub(crate) fn event_delete_headers(context: &str, etag: &str, notify_attendees: bool) -> Result<HeaderMap, CaldavError> {
+    let mut headers = HeaderMap::new();
+    headers.insert(header::IF_MATCH, strong_etag_value(context, etag)?);
+    insert_notify_attendees(&mut headers, notify_attendees);
+    Ok(headers)
+}
+
+fn insert_notify_attendees(headers: &mut HeaderMap, notify_attendees: bool) {
+    headers.insert(NOTIFY_ATTENDEES_HEADER, HeaderValue::from_static(if notify_attendees { "true" } else { "false" }));
+}
+
+fn strong_etag_value(context: &str, etag: &str) -> Result<HeaderValue, CaldavError> {
+    let etag = normalize_etag(etag);
+    if etag.is_empty() || etag.starts_with("W/") || etag.contains('"') {
+        return Err(bridge_error(context, format!("invalid etag for If-Match: {etag}")));
+    }
+    HeaderValue::from_str(&format!("\"{etag}\"")).map_err(|error| bridge_error(context, error))
+}
+
+pub(crate) async fn send_event_put(
+    account: &DavAccount,
+    context: &str,
+    path: &str,
+    headers: HeaderMap,
+    ics_data: &str,
+) -> Result<Response<bytes::Bytes>, CaldavError> {
+    let cli = client(account)?;
+    let body = bytes::Bytes::from(ics_data.as_bytes().to_vec());
+    cli.send(Method::PUT, path, headers, Some(body), None)
+        .await.map_err(|error| map_fast_dav_error(context, error))
+}
+
+async fn put_event(
+    account: &DavAccount,
+    context: &str,
+    path: &str,
+    ics_data: &str,
+    precondition: PutPrecondition<'_>,
+    notify_attendees: bool,
+) -> Result<String, CaldavError> {
+    let headers = event_put_headers(context, ics_data, precondition, notify_attendees)?;
+    let resp = send_event_put(account, context, path, headers, ics_data).await?;
+    ensure_success(context, &resp)?;
     let etag = resp.headers()
         .get("etag")
         .and_then(|v| v.to_str().ok())
-        .unwrap_or_default()
-        .to_string();
-    let normalized_etag = normalize_etag(&etag);
-    Ok(EventResourceRef { href: path, etag: normalized_etag })
+        .unwrap_or_default();
+    Ok(normalize_etag(etag))
+}
+
+/// Create a new event. Returns the server-assigned URL + etag.
+#[uniffi::export(async_runtime = "tokio")]
+pub async fn create_event(
+    account: DavAccount,
+    calendar_url: &str,
+    ics_data: &str,
+    notify_attendees: bool,
+) -> Result<EventResourceRef, CaldavError> {
+    let uid = uuid::Uuid::new_v4();
+    let path = format!("{}/{uid}.ics", calendar_url.trim_end_matches('/'));
+    let etag = put_event(&account, "Create", &path, ics_data, PutPrecondition::Absent, notify_attendees).await?;
+    Ok(EventResourceRef { href: path, etag })
 }
 
 /// Update an existing event (identified by its URL + etag for conflict detection).
 #[uniffi::export(async_runtime = "tokio")]
-pub async fn update_event(account: DavAccount, event_url: &str, etag: &str, ics_data: &str) -> Result<EventResourceRef, CaldavError> {
-    let cli = client(&account)?;
-    let body = bytes::Bytes::from(ics_data.as_bytes().to_vec());
-
-    let resp = cli.put_if_match(event_url, body, etag)
-        .await.map_err(|error| map_fast_dav_error("Update", error))?;
-    ensure_success("Update", &resp)?;
-    let new_etag = resp.headers()
-        .get("etag")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default()
-        .to_string();
-    let normalized_etag = normalize_etag(&new_etag);
-    Ok(EventResourceRef { href: event_url.to_string(), etag: normalized_etag })
+pub async fn update_event(
+    account: DavAccount,
+    event_url: &str,
+    etag: &str,
+    ics_data: &str,
+    notify_attendees: bool,
+) -> Result<EventResourceRef, CaldavError> {
+    let precondition = PutPrecondition::Matches { etag };
+    let new_etag = put_event(&account, "Update", event_url, ics_data, precondition, notify_attendees).await?;
+    Ok(EventResourceRef { href: event_url.to_string(), etag: new_etag })
 }
 
 /// Delete an event (identified by its URL + etag).
 #[uniffi::export(async_runtime = "tokio")]
-pub async fn delete_event(account: DavAccount, event_url: &str, etag: &str) -> Result<(), CaldavError> {
+pub async fn delete_event(
+    account: DavAccount,
+    event_url: &str,
+    etag: &str,
+    notify_attendees: bool,
+) -> Result<(), CaldavError> {
     let cli = client(&account)?;
-
-    let resp = cli.delete_if_match(event_url, etag).await
+    let headers = event_delete_headers("Delete", etag, notify_attendees)?;
+    let resp = cli.send(Method::DELETE, event_url, headers, None, None).await
         .map_err(|error| map_fast_dav_error("Delete", error))?;
     ensure_success("Delete", &resp)
 }

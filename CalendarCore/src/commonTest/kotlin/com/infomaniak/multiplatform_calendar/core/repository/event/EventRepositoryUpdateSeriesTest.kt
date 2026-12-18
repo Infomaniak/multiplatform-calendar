@@ -74,6 +74,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 16, 10, 0),
                 end = LocalDateTime(2026, 6, 16, 11, 0),
             ),
+            notifyAttendees = true,
         )
 
         // No override claims that slot yet, so the master's own DTSTART form names it.
@@ -112,6 +113,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 16, 10, 0),
                 end = LocalDateTime(2026, 6, 16, 11, 0),
             ),
+            notifyAttendees = true,
         )
 
         // Re-deriving the master's form would detach a duplicate next to the override already there.
@@ -145,6 +147,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
                 title = "Renamed",
                 recurrence = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3),
             ),
+            notifyAttendees = true,
         )
 
         val edit = fakeCaldav.overrideUpserts.single().second
@@ -176,6 +179,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
                     RecurrenceScope.ThisOccurrence,
                 ),
                 data = editData(title = "Moved away", calendarId = otherCalendarId),
+                notifyAttendees = true,
             )
         }
         assertEquals(emptyList(), fakeCaldav.overrideUpserts)
@@ -204,6 +208,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 16, 10, 0),
                 end = LocalDateTime(2026, 6, 16, 11, 0),
             ),
+            notifyAttendees = true,
         )
 
         val edit = fakeCaldav.patches.single()
@@ -243,6 +248,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 17, 10, 0),
                 end = LocalDateTime(2026, 6, 17, 11, 0),
             ),
+            notifyAttendees = true,
         )
 
         assertEquals("Renamed", fakeCaldav.patches.single().summary)
@@ -280,6 +286,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 17, 10, 0),
                 end = LocalDateTime(2026, 6, 17, 11, 0),
             ),
+            notifyAttendees = true,
         )
 
         // Replaying the whole of the edit would hand the override the master's empty location.
@@ -317,6 +324,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
                 attendees = listOf(ALICE.toEdit(), CAROL),
                 organizer = Organizer(OWNER.email, OWNER.displayName),
             ),
+            notifyAttendees = true,
         )
 
         val expected = RemoteAttendeesChange.Set(
@@ -366,6 +374,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
                 attendees = listOf(CAROL),
                 organizer = Organizer(OWNER.email, OWNER.displayName),
             ),
+            notifyAttendees = true,
         )
 
         val edit = fakeCaldav.overrideUpserts.single().second
@@ -396,6 +405,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 17, 14, 0),
                 end = LocalDateTime(2026, 6, 17, 15, 0),
             ),
+            notifyAttendees = true,
         )
 
         // A detached instance keeps the slot it was moved to, so a series-wide shift is not its business.
@@ -427,6 +437,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 17, 10, 0),
                 end = LocalDateTime(2026, 6, 17, 11, 0),
             ),
+            notifyAttendees = true,
         )
 
         // The rename reaches it, but replaying an alarm list it was never in would delete it.
@@ -458,6 +469,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 16, 14, 0),
                 end = LocalDateTime(2026, 6, 16, 15, 30),
             ),
+            notifyAttendees = true,
         )
 
         val edit = fakeCaldav.patches.single()
@@ -494,6 +506,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
                 start = LocalDateTime(2026, 6, 19, 11, 0),
                 end = LocalDateTime(2026, 6, 19, 12, 0),
             ),
+            notifyAttendees = true,
         )
 
         // Measured against the override's own start, the edit is one hour: not the three days and
@@ -512,6 +525,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
             destinationCredentials = CREDENTIALS,
             target = OccurrenceTarget.Recurring(occurrenceId, RecurrenceScope.AllOccurrences),
             data = shown.copy(description = "Agenda"),
+            notifyAttendees = true,
         )
 
         // The title, room and guests the edit opened on are that occurrence's own, not the series'.
@@ -539,6 +553,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
             destinationCredentials = CREDENTIALS,
             target = OccurrenceTarget.Recurring(occurrenceId, RecurrenceScope.AllOccurrences),
             data = shown.copy(title = "Renamed", attendees = listOf(CAROL)),
+            notifyAttendees = true,
         )
 
         val expectedAttendees = RemoteAttendeesChange.Set(
@@ -584,6 +599,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
             destinationCredentials = CREDENTIALS,
             target = OccurrenceTarget.Recurring(occurrenceId, RecurrenceScope.AllOccurrences),
             data = edit.copy(attendees = edit.attendees + CAROL),
+            notifyAttendees = true,
         )
 
         // Unchanged on screen, the organizer still has to come along with the attendees it answers for.
@@ -607,6 +623,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
             destinationCredentials = CREDENTIALS,
             target = OccurrenceTarget.Recurring(occurrenceId, RecurrenceScope.AllOccurrences),
             data = shown.copy(title = "Renamed"),
+            notifyAttendees = true,
         )
 
         assertEquals(ROOM.uuid.value, fakeCaldav.patches.single().bookableUuid)
@@ -626,6 +643,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
             destinationCredentials = CREDENTIALS,
             target = OccurrenceTarget.Recurring(occurrenceId, RecurrenceScope.AllOccurrences),
             data = shown.copy(location = Location.BookableRoom(ROOM.uuid, ROOM)),
+            notifyAttendees = true,
         )
 
         assertEquals(ROOM.uuid.value, fakeCaldav.patches.single().bookableUuid)
@@ -646,6 +664,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
             destinationCredentials = CREDENTIALS,
             target = OccurrenceTarget.Recurring(occurrenceId, RecurrenceScope.AllOccurrences),
             data = shown.copy(classification = Classification.Private),
+            notifyAttendees = true,
         )
 
         assertEquals(RemoteClassificationChange.Set("PRIVATE"), fakeCaldav.patches.single().classificationChange)
@@ -666,6 +685,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
             destinationCredentials = CREDENTIALS,
             target = OccurrenceTarget.Recurring(occurrenceId, RecurrenceScope.AllOccurrences),
             data = shown.copy(classification = Classification.Public),
+            notifyAttendees = true,
         )
 
         assertEquals(RemoteClassificationChange.Cleared, fakeCaldav.patches.single().classificationChange)
@@ -685,6 +705,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
             destinationCredentials = CREDENTIALS,
             target = OccurrenceTarget.Recurring(occurrenceId, RecurrenceScope.AllOccurrences),
             data = shown.copy(title = "Renamed"),
+            notifyAttendees = true,
         )
 
         assertEquals(RemoteClassificationChange.Unchanged, fakeCaldav.patches.single().classificationChange)

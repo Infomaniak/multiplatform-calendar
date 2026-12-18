@@ -1,11 +1,11 @@
 //! Writing an event split from an imported iCalendar file (see [`crate::import::split_ics`]).
 
 use fast_dav_rs::webdav::normalize_etag;
-use http::{Response, StatusCode};
+use http::{HeaderMap, Response, StatusCode};
 use icalendar::parser::unfold;
-use crate::client::{client, ensure_success};
-use crate::error::{map_fast_dav_error, CaldavError};
-use crate::events::reparse_edited;
+use crate::client::ensure_success;
+use crate::error::CaldavError;
+use crate::events::{event_put_headers, reparse_edited, send_event_put, PutPrecondition};
 use crate::ical_components::VEVENT;
 use crate::import::{property_name, push_folded_line};
 use crate::models::{DavAccount, EventEntry, ImportCleanup, ImportedEvent};
@@ -51,18 +51,19 @@ pub fn prepare_import_ics(ics_data: &str, cleanup: ImportCleanup) -> Result<Even
 #[uniffi::export(async_runtime = "tokio")]
 pub async fn import_event(account: DavAccount, calendar_url: &str, uid: &str, ics_data: &str) -> Result<ImportedEvent, CaldavError> {
     let event = reparse_edited(ics_data.to_string(), "Import")?;
-    let cli = client(&account)?;
     let href = format!("{}/{}.ics", calendar_url.trim_end_matches('/'), resource_name(uid));
-    let resp = cli
-        .put_if_none_match(&href, bytes::Bytes::from(ics_data.as_bytes().to_vec()))
-        .await
-        .map_err(|error| map_fast_dav_error("Import", error))?;
+    let resp = send_event_put(&account, "Import", &href, import_put_headers(ics_data)?, ics_data).await?;
     if is_already_held(&resp) {
         return Ok(ImportedEvent::AlreadyExists);
     }
     ensure_success("Import", &resp)?;
     let etag = resp.headers().get("etag").and_then(|value| value.to_str().ok()).unwrap_or_default();
     Ok(ImportedEvent::Created { href, etag: normalize_etag(etag), event })
+}
+
+/// The attendees aren't notified: the app imports an event without having created it.
+pub(crate) fn import_put_headers(ics_data: &str) -> Result<HeaderMap, CaldavError> {
+    event_put_headers("Import", ics_data, PutPrecondition::Absent, false)
 }
 
 /// `uid` percent-encoded but for RFC 3986 unreserved characters.

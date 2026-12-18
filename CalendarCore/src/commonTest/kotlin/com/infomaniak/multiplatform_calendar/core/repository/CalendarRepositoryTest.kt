@@ -893,16 +893,25 @@ class CalendarRepositoryTest : RobolectricTestsBase() {
         ) =
             error("not used")
 
-        override suspend fun createEvent(credentials: DavAccount, calendarUrl: String, icsData: String) =
-            error("not used")
+        override suspend fun createEvent(
+            credentials: DavAccount,
+            calendarUrl: String,
+            icsData: String,
+            notifyAttendees: Boolean,
+        ) = error("not used")
 
         override suspend fun importEvent(credentials: DavAccount, calendarUrl: String, uid: String, icsData: String) =
             error("not used")
 
-        override suspend fun updateEvent(credentials: DavAccount, eventUrl: String, etag: String, icsData: String) =
-            error("not used")
+        override suspend fun updateEvent(
+            credentials: DavAccount,
+            eventUrl: String,
+            etag: String,
+            icsData: String,
+            notifyAttendees: Boolean,
+        ) = error("not used")
 
-        override suspend fun deleteEvent(credentials: DavAccount, eventUrl: String, etag: String) = Unit
+        override suspend fun deleteEvent(credentials: DavAccount, eventUrl: String, etag: String, notifyAttendees: Boolean) = Unit
     }
 }
 

@@ -97,7 +97,7 @@ internal class EventRepositoryWriteReadBackTest : EventRepositoryTestBase() {
             remoteDavEvent(icsData = "SERVER-ICS", summary = "Fresh").copy(url = createdId.url, etag = "etag-server"),
         )
 
-        repository.createEvent(CREDENTIALS, editData(title = "Fresh"))
+        repository.createEvent(CREDENTIALS, editData(title = "Fresh"), notifyAttendees = true)
 
         assertEquals("etag-server", eventDao().getEvent(createdId)!!.etag)
         assertEquals("SERVER-ICS", eventDao().getRawIcs(createdId))

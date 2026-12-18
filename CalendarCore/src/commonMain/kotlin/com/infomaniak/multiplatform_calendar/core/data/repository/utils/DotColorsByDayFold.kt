@@ -48,6 +48,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.offsetIn
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -268,7 +269,13 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
             val dayEnd = LocalDateTime(nextDay, MIDNIGHT).toInstant(timeZone)
             val start = maxOf(rangeStart, dayStart)
             val end = minOf(rangeEnd, dayEnd)
-            if (start < end && !scan(start, end, day..day, stopAtFirst = true, budget = budget)) break
+            if (start < end) {
+                // A fall-back day repeats a wall-clock hour, so instants reach the screen out of
+                // chronological order and the first instance is not the earliest displayed start;
+                // keep scanning so the per-day reduction can pick the earliest displayed one.
+                val displaysMoveBackward = start.offsetIn(timeZone).totalSeconds > end.offsetIn(timeZone).totalSeconds
+                if (!scan(start, end, day..day, stopAtFirst = !displaysMoveBackward, budget = budget)) break
+            }
             day = nextDay
         }
     }

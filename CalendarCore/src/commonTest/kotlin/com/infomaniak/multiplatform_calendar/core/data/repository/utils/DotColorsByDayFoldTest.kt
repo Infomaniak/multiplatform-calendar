@@ -210,6 +210,34 @@ class DotColorsByDayFoldTest {
     }
 
     @Test
+    fun fallBackDayDotsEarliestDisplayedInstanceNotFirstChronologicalInstance() = runTest {
+        val zone = TimeZone.of("Europe/Zurich")
+        val master = row(eventId = "event://dst-series", calendarColor = blue, startHour = 0, endHour = 0)
+            .copy(
+                dtStart = LocalDateTime(2026, 10, 25, 0, 45),
+                dtEndEffective = LocalDateTime(2026, 10, 25, 1, 15),
+                startZoneId = "UTC",
+                endZoneId = "UTC",
+                rrule = RecurrenceRule(freq = Frequency.Minutely, interval = 30),
+            )
+        val plain = row(eventId = "event://dst-plain", calendarColor = red, startHour = 2, endHour = 3)
+            .copy(
+                dtStart = LocalDateTime(2026, 10, 25, 2, 30),
+                dtEndEffective = LocalDateTime(2026, 10, 25, 3, 0),
+                startZoneId = zone.id,
+                endZoneId = zone.id,
+            )
+        val day = LocalDate(2026, 10, 25)
+        val from = day.atStartOfDayIn(zone)
+        val until = day.plus(1, DateTimeUnit.DAY).atStartOfDayIn(zone)
+        val actual = listOf(master, plain).foldToDailyDotColors(from, until, zone)
+        // A UTC series starting 00:45Z repeats every 30 minutes: 00:45Z displays 02:45 CEST,
+        // while the later 01:15Z instance displays 02:15 CET on the repeated hour. The earliest
+        // displayed start (02:15) must win the day's dot order over the plain 02:30 event.
+        assertEquals(listOf(blue, red), actual.sourceColorsOn(LocalDateTime(2026, 10, 25, 2, 0)))
+    }
+
+    @Test
     fun timeSelectorsKeepConservativeDailyPath() = runTest {
         val master = row(eventId = "event://filtered-adaptive", calendarColor = red, startHour = 8, endHour = 9)
             .copy(rrule = RecurrenceRule(freq = Frequency.Hourly, interval = 24, byHour = listOf(23)))

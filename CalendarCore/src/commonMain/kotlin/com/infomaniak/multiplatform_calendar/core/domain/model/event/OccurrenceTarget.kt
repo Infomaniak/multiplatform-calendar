@@ -42,3 +42,7 @@ public sealed interface OccurrenceTarget {
         override val occurrenceId: OccurrenceId get() = recurrenceId
     }
 }
+
+internal fun OccurrenceTarget.toLog(): Pair<String, String> = OCCURRENCE_TARGET_LOG_KEY to toString()
+
+private const val OCCURRENCE_TARGET_LOG_KEY = "occurrenceTarget"

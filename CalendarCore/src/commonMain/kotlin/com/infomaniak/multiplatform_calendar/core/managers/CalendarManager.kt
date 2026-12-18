@@ -26,6 +26,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.Calendar
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarSection
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.DotColor
+import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.toLog
 import com.infomaniak.multiplatform_calendar.core.domain.model.color.NamedColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Event
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventDaySlice
@@ -42,6 +43,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.Participati
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.AlarmAction
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.UpcomingAlarm
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.RecurrenceScope
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.toLog
 import com.infomaniak.multiplatform_calendar.core.domain.model.exceptions.CalendarSdkException
 import com.infomaniak.multiplatform_calendar.core.domain.model.month.MonthEvents
 import com.infomaniak.multiplatform_calendar.core.extensions.SyncResult
@@ -114,7 +116,7 @@ public class CalendarManager internal constructor(
 
     /** The calendar [calendarId], `null` when it does not exist (anymore). */
     public fun observeCalendar(calendarId: CalendarId): Flow<Calendar?> {
-        return sdkCaller.flow(operation = "observe calendar $calendarId") {
+        return sdkCaller.flow(operation = "observe calendar", calendarId.toLog()) {
             calendarRepository.observeCalendar(calendarId)
         }
     }
@@ -138,7 +140,13 @@ public class CalendarManager internal constructor(
         timeZone: TimeZone = TimeZone.currentSystemDefault(),
         multiDayGrouping: MultiDayGrouping = MultiDayGrouping.None,
     ): Flow<Map<LocalDate, List<EventDaySlice>>> {
-        return sdkCaller.flow(operation = "observe day slices from $start to $end for zone $timeZone with $multiDayGrouping") {
+        return sdkCaller.flow(
+            operation = "observe day slices",
+            "start" to "$start",
+            "end" to "$end",
+            "timeZone" to "$timeZone",
+            "multiDayGrouping" to "$multiDayGrouping",
+        ) {
             visibleAccountIdsFlow.flatMapLatest { accountIds ->
                 eventRepository.observeVisibleDaySlices(accountIds, start, end, timeZone, multiDayGrouping)
             }
@@ -171,7 +179,12 @@ public class CalendarManager internal constructor(
         from: Instant = Clock.System.now(),
         timeZone: TimeZone = TimeZone.currentSystemDefault(),
     ): Flow<List<UpcomingAlarm>> {
-        return sdkCaller.flow(operation = "observe $limit upcoming alarms from $from over $horizon") {
+        return sdkCaller.flow(
+            operation = "observe upcoming alarms",
+            "limit" to "$limit",
+            "from" to "$from",
+            "horizon" to "$horizon",
+        ) {
             visibleAccountIdsFlow.flatMapLatest { accountIds ->
                 eventRepository.observeUpcomingAlarms(accountIds, from, horizon, limit, actions, timeZone)
             }
@@ -198,7 +211,12 @@ public class CalendarManager internal constructor(
         val start = startMonth.firstDay.atStartOfDayIn(timeZone)
         val end = endMonth.lastDay.plus(1, DateTimeUnit.DAY).atStartOfDayIn(timeZone) // Exclusive end: start of the next month
 
-        return sdkCaller.flow(operation = "observe monthly dot colors for $startMonth to $endMonth in $timeZone") {
+        return sdkCaller.flow(
+            operation = "observe monthly dot colors",
+            "startMonth" to "$startMonth",
+            "endMonth" to "$endMonth",
+            "timeZone" to "$timeZone",
+        ) {
             require(start < end) { "Start month $startMonth must not be after end month $endMonth" }
             visibleAccountIdsFlow.flatMapLatest { accountIds ->
                 eventRepository.observeVisibleDotColorsByDay(accountIds, start, end, timeZone)
@@ -219,7 +237,13 @@ public class CalendarManager internal constructor(
         weekStart: DayOfWeek,
         timeZone: TimeZone = TimeZone.currentSystemDefault(),
     ): Flow<Map<YearMonth, MonthEvents>> {
-        return sdkCaller.flow(operation = "observe month events for $startMonth to $endMonth from $weekStart in $timeZone") {
+        return sdkCaller.flow(
+            operation = "observe month events",
+            "startMonth" to "$startMonth",
+            "endMonth" to "$endMonth",
+            "weekStart" to "$weekStart",
+            "timeZone" to "$timeZone",
+        ) {
             require(startMonth <= endMonth) { "Start month $startMonth must not be after end month $endMonth" }
             visibleAccountIdsFlow.flatMapLatest { accountIds ->
                 eventRepository.observeVisibleMonthEvents(accountIds, startMonth, endMonth, weekStart, timeZone)
@@ -231,7 +255,7 @@ public class CalendarManager internal constructor(
         occurrenceId: OccurrenceId,
         timeZone: TimeZone = TimeZone.currentSystemDefault(),
     ): Flow<Event?> {
-        return sdkCaller.flow(operation = "observe occurrence $occurrenceId") {
+        return sdkCaller.flow(operation = "observe occurrence", occurrenceId.toLog()) {
             eventRepository.observeOccurrence(occurrenceId, timeZone)
         }
     }
@@ -248,7 +272,13 @@ public class CalendarManager internal constructor(
         timeZone: TimeZone = TimeZone.currentSystemDefault(),
         multiDayGrouping: MultiDayGrouping = MultiDayGrouping.None,
     ): Map<LocalDate, List<EventDaySlice>> = withContext(Dispatchers.Default) {
-        sdkCaller(operation = "get day slices from $start to $end for zone $timeZone with $multiDayGrouping") {
+        sdkCaller(
+            operation = "get day slices",
+            "start" to "$start",
+            "end" to "$end",
+            "timeZone" to "$timeZone",
+            "multiDayGrouping" to "$multiDayGrouping",
+        ) {
             val accountIds = accountRepository.currentAccountIdsFlow.replayCache.lastOrNull().orEmpty()
             check(accountIds.isNotEmpty()) { "No account initialized" }
             val visibleAccountIds = accountRepository.withoutHiddenAccounts(accountIds)
@@ -262,7 +292,7 @@ public class CalendarManager internal constructor(
         occurrenceId: OccurrenceId,
         timeZone: TimeZone = TimeZone.currentSystemDefault(),
     ): Event? = withContext(Dispatchers.Default) {
-        sdkCaller(operation = "get occurrence $occurrenceId") {
+        sdkCaller(operation = "get occurrence", occurrenceId.toLog()) {
             eventRepository.observeOccurrence(occurrenceId, timeZone).first()
         }
     }
@@ -287,7 +317,7 @@ public class CalendarManager internal constructor(
         start: Instant,
         end: Instant,
     ): Unit = withContext(Dispatchers.Default) {
-        sdkCaller(operation = "download events from $start to $end") {
+        sdkCaller(operation = "download events", "start" to "$start", "end" to "$end") {
             accountRepository.syncAccountsWithRestartingCollection { accountId, credentials ->
                 calendarRepository.downloadEventsByRange(
                     accountId = accountId,
@@ -301,7 +331,7 @@ public class CalendarManager internal constructor(
 
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun updateCalendar(calendarId: CalendarId, edit: CalendarEditData): Unit = withContext(Dispatchers.Default) {
-        sdkCaller(operation = "update calendar $calendarId") {
+        sdkCaller(operation = "update calendar", calendarId.toLog()) {
             if (edit.hasAnyChanges) {
                 val credentials = getCredentialsForCalendar(calendarId)
                 calendarRepository.updateCalendar(credentials, calendarId, edit)
@@ -314,7 +344,7 @@ public class CalendarManager internal constructor(
         calendarId: CalendarId,
         visible: Boolean,
     ): Unit = withContext(Dispatchers.Default) {
-        sdkCaller(operation = "update calendar $calendarId visibility to $visible") {
+        sdkCaller(operation = "update calendar visibility", calendarId.toLog(), "visible" to "$visible") {
             calendarRepository.updateCalendarVisibility(calendarId, visible)
         }
     }
@@ -322,7 +352,7 @@ public class CalendarManager internal constructor(
     /** Make [calendarId] the only visible calendar, across all accounts, in a single local update. */
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun showOnlyCalendar(calendarId: CalendarId): Unit = withContext(Dispatchers.Default) {
-        sdkCaller(operation = "show only calendar $calendarId") {
+        sdkCaller(operation = "show only calendar", calendarId.toLog()) {
             calendarRepository.showOnlyCalendar(calendarId)
         }
     }
@@ -331,7 +361,8 @@ public class CalendarManager internal constructor(
     @OptIn(HostManagedMeetApi::class)
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun generateMeetRoom(calendarId: CalendarId): MeetRoom = sdkCaller(
-        operation = "generate a kMeet room for calendar $calendarId",
+        operation = "generate a kMeet room",
+        calendarId.toLog(),
     ) {
         val calendar = calendarRepository.getCalendar(calendarId)
         val organisation = calendar.organisationId?.let {
@@ -351,7 +382,8 @@ public class CalendarManager internal constructor(
     @OptIn(HostManagedMeetApi::class)
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun isValidMeetRoomUrl(calendarId: CalendarId, url: String): Boolean = sdkCaller(
-        operation = "validate a kMeet room URL for calendar $calendarId",
+        operation = "validate a kMeet room URL",
+        calendarId.toLog(),
     ) {
         val accountId = calendarRepository.getCalendar(calendarId).accountId
         meetManager.isValidRoomUrl(url, calendarOrganisationsManager.organisationsManager.getCustomBrands(accountId))
@@ -360,7 +392,8 @@ public class CalendarManager internal constructor(
     /** The colors to choose from within [calendarId], led by the calendar's own as the default one, names localized. */
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun getColorChoices(calendarId: CalendarId): List<NamedColor> = sdkCaller(
-        operation = "read color choices of calendar $calendarId",
+        operation = "read color choices of calendar",
+        calendarId.toLog(),
     ) {
         localizedColorChoices(calendarRepository.getCalendar(calendarId).colors.sourceColor)
     }
@@ -368,7 +401,7 @@ public class CalendarManager internal constructor(
     /** The occurrence id of the created event. */
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun createEvent(data: EventEditData): OccurrenceId = withContext(Dispatchers.Default) {
-        sdkCaller(operation = "create event in calendar ${data.calendarId}") {
+        sdkCaller(operation = "create event", data.calendarId.toLog()) {
             val credentials = getCredentialsForCalendar(data.calendarId)
             eventRepository.createEvent(credentials, data)
         }
@@ -386,7 +419,7 @@ public class CalendarManager internal constructor(
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun updateEvent(target: OccurrenceTarget, data: EventEditData): OccurrenceId? =
         withContext(Dispatchers.Default) {
-            sdkCaller(operation = "update $target") {
+            sdkCaller(operation = "update event", target.toLog()) {
                 val sourceAccountId = eventRepository.getAccountIdByEventId(target.occurrenceId.masterId)
                 val sourceCredentials = accountRepository.getCredentials(sourceAccountId)
                 val destinationCredentials = getCredentialsForCalendar(data.calendarId)
@@ -404,7 +437,7 @@ public class CalendarManager internal constructor(
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun updateParticipationStatus(target: OccurrenceTarget, reply: ParticipationReply): Unit =
         withContext(Dispatchers.Default) {
-            sdkCaller(operation = "reply $reply to $target") {
+            sdkCaller(operation = "reply to event", target.toLog(), "reply" to "$reply") {
                 val accountId = eventRepository.getAccountIdByEventId(target.occurrenceId.masterId)
                 val credentials = accountRepository.getCredentials(accountId)
                 eventRepository.updateParticipationStatus(credentials, target, reply)
@@ -423,7 +456,7 @@ public class CalendarManager internal constructor(
      */
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun getEditData(occurrenceId: OccurrenceId): EventEditData? = withContext(Dispatchers.Default) {
-        sdkCaller(operation = "read edit data of event $occurrenceId") {
+        sdkCaller(operation = "read edit data of event", occurrenceId.toLog()) {
             eventRepository.getEditData(occurrenceId)
         }
     }
@@ -439,7 +472,7 @@ public class CalendarManager internal constructor(
      */
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun getIcs(occurrenceId: OccurrenceId): String? = withContext(Dispatchers.Default) {
-        sdkCaller(operation = "read ICS of event $occurrenceId") {
+        sdkCaller(operation = "read ICS of event", occurrenceId.toLog()) {
             eventRepository.getIcs(occurrenceId)
         }
     }
@@ -470,12 +503,12 @@ public class CalendarManager internal constructor(
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun importEvents(events: List<ImportableEvent>, calendarId: CalendarId): List<ImportResult> =
         withContext(Dispatchers.Default) {
-            val credentials = sdkCaller(operation = "read credentials of calendar $calendarId") {
+            val credentials = sdkCaller(operation = "read credentials of calendar", calendarId.toLog()) {
                 getCredentialsForCalendar(calendarId)
             }
             events.map { event ->
                 val outcome = try {
-                    sdkCaller(operation = "import event ${event.uid} into calendar $calendarId") {
+                    sdkCaller(operation = "import event", event.toLog(), calendarId.toLog()) {
                         eventRepository.importEvent(credentials, calendarId, event)
                     }
                 } catch (error: CalendarSdkException) {
@@ -493,7 +526,7 @@ public class CalendarManager internal constructor(
      */
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun deleteEvent(target: OccurrenceTarget): Unit = withContext(Dispatchers.Default) {
-        sdkCaller(operation = "delete $target") {
+        sdkCaller(operation = "delete event", target.toLog()) {
             val accountId = eventRepository.getAccountIdByEventId(target.occurrenceId.masterId)
             val credentials = accountRepository.getCredentials(accountId)
             eventRepository.deleteEvent(credentials, target)

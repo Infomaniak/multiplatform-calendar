@@ -17,6 +17,7 @@
  */
 package com.infomaniak.multiplatform_calendar.core.managers
 
+import com.infomaniak.multiplatform_calendar.core.data.mapper.toLog
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toRemote
 import com.infomaniak.multiplatform_calendar.core.data.repository.AccountRepository
 import com.infomaniak.multiplatform_calendar.core.domain.model.account.DavCredentials
@@ -59,7 +60,7 @@ public class AccountManager internal constructor(
         credentials: DavCredentials,
         accessToken: AccessToken,
     ): Unit = withContext(Dispatchers.Default) {
-        sdkCaller(operation = "initAccount $accountId") {
+        sdkCaller(operation = "initAccount", accountId.toLog()) {
             accountLifecycleMutex.withLock {
                 contactsManager.initAccount(accountId, accessToken)
                 calendarBookableResourcesManager.bookableResourcesManager.initAccount(accountId, accessToken)
@@ -71,7 +72,7 @@ public class AccountManager internal constructor(
 
     @Throws(CalendarSdkException::class, CancellationException::class)
     public suspend fun removeAccount(accountId: AccountId): Unit = withContext(Dispatchers.Default) {
-        sdkCaller(operation = "removeAccount $accountId") {
+        sdkCaller(operation = "removeAccount", accountId.toLog()) {
             accountLifecycleMutex.withLock {
                 accountRepository.removeCredentials(accountId)
                 contactsManager.removeAccount(accountId)
@@ -87,13 +88,13 @@ public class AccountManager internal constructor(
      */
     @Throws(CalendarSdkException::class, CancellationException::class)
     public suspend fun updateAccountVisibility(accountId: AccountId, visible: Boolean): Unit = withContext(Dispatchers.Default) {
-        sdkCaller(operation = "update account $accountId visibility to $visible") {
+        sdkCaller(operation = "update account visibility", accountId.toLog(), "visible" to "$visible") {
             accountRepository.updateVisibility(accountId, visible)
         }
     }
 
     public fun observeAccountVisibility(accountId: AccountId): Flow<Boolean> {
-        return sdkCaller.flow(operation = "observe account $accountId visibility") {
+        return sdkCaller.flow(operation = "observe account visibility", accountId.toLog()) {
             accountRepository.observeVisibility(accountId)
         }
     }

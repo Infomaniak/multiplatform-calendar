@@ -17,9 +17,11 @@
  */
 package com.infomaniak.multiplatform_calendar.core.managers
 
+import com.infomaniak.multiplatform_calendar.core.data.mapper.toLog
 import com.infomaniak.multiplatform_calendar.core.data.repository.AccountRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.SettingsRepository
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
+import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.toLog
 import com.infomaniak.multiplatform_calendar.core.domain.model.exceptions.CalendarSdkException
 import com.infomaniak.multiplatform_calendar.core.domain.model.settings.CalendarNotificationSettings
 import com.infomaniak.multiplatform_calendar.core.domain.model.settings.NotificationTopic
@@ -50,14 +52,14 @@ public class SettingsManager internal constructor(
 
     /** `true` by default, and while the account is unknown. */
     public fun observeAccountNotificationsEnabled(accountId: AccountId): Flow<Boolean> {
-        return sdkCaller.flow(operation = "observe account $accountId notifications enabled") {
+        return sdkCaller.flow(operation = "observe account notifications enabled", accountId.toLog()) {
             settingsRepository.observeAccountNotificationsEnabled(accountId)
         }
     }
 
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun setAccountNotificationsEnabled(accountId: AccountId, enabled: Boolean): Unit = withContext(Dispatchers.Default) {
-        sdkCaller(operation = "set account $accountId notifications enabled to $enabled") {
+        sdkCaller(operation = "set account notifications enabled", accountId.toLog(), "enabled" to "$enabled") {
             settingsRepository.setAccountNotificationsEnabled(accountId, enabled)
         }
     }
@@ -78,7 +80,7 @@ public class SettingsManager internal constructor(
 
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun setCalendarNotificationsEnabled(calendarId: CalendarId, enabled: Boolean): Unit = withContext(Dispatchers.Default) {
-        sdkCaller(operation = "set calendar $calendarId notifications enabled to $enabled") {
+        sdkCaller(operation = "set calendar notifications enabled", calendarId.toLog(), "enabled" to "$enabled") {
             settingsRepository.setCalendarNotificationsEnabled(calendarId, enabled)
         }
     }
@@ -89,7 +91,12 @@ public class SettingsManager internal constructor(
         topic: NotificationTopic,
         enabled: Boolean,
     ): Unit = withContext(Dispatchers.Default) {
-        sdkCaller(operation = "set calendar $calendarId notification topic $topic enabled to $enabled") {
+        sdkCaller(
+            operation = "set calendar notification topic enabled",
+            calendarId.toLog(),
+            "topic" to "$topic",
+            "enabled" to "$enabled",
+        ) {
             settingsRepository.setCalendarNotificationTopicEnabled(calendarId, topic, enabled)
         }
     }

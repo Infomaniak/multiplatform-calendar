@@ -23,9 +23,11 @@ import com.infomaniak.multiplatform_calendar.bookable_resources.domain.model.Boo
 import com.infomaniak.multiplatform_calendar.bookable_resources.domain.model.BookableResourceUuid
 import com.infomaniak.multiplatform_calendar.bookable_resources.domain.model.BusyPeriod
 import com.infomaniak.multiplatform_calendar.core.data.local.CalendarDatabase
+import com.infomaniak.multiplatform_calendar.core.data.mapper.toLog
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toResourceAvailabilityQuery
 import com.infomaniak.multiplatform_calendar.core.data.repository.CalendarRepository
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
+import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.toLog
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventTiming
 import com.infomaniak.multiplatform_calendar.core.di.Api
 import com.infomaniak.multiplatform_calendar.core.di.HttpClientFor
@@ -64,13 +66,13 @@ public class CalendarBookableResourcesManager internal constructor(
 
     /** Sorted by name; empty while [calendarId] is missing. */
     public fun observeResources(calendarId: CalendarId): Flow<List<BookableResource>> =
-        sdkCaller.flow(operation = "observe bookable resources for calendar $calendarId") {
+        sdkCaller.flow(operation = "observe bookable resources", calendarId.toLog()) {
             flowForAccountOf(calendarId, ifCalendarMissing = emptyList(), bookableResourcesManager::observeResources)
         }
 
     /** Null while the resource is not stored locally or [calendarId] is missing. */
     public fun observeResource(calendarId: CalendarId, uuid: BookableResourceUuid): Flow<BookableResource?> =
-        sdkCaller.flow(operation = "observe bookable resource $uuid for calendar $calendarId") {
+        sdkCaller.flow(operation = "observe bookable resource", uuid.toLog(), calendarId.toLog()) {
             flowForAccountOf(calendarId, ifCalendarMissing = null) { bookableResourcesManager.observeResource(it, uuid) }
         }
 
@@ -85,7 +87,7 @@ public class CalendarBookableResourcesManager internal constructor(
         calendarId: CalendarId,
         timing: EventTiming,
         timeZone: TimeZone = TimeZone.currentSystemDefault(),
-    ): Map<BookableResourceUuid, Boolean> = sdkCaller(operation = "check bookable resources availability for calendar $calendarId") {
+    ): Map<BookableResourceUuid, Boolean> = sdkCaller(operation = "check bookable resources availability", calendarId.toLog()) {
         val query = timing.toResourceAvailabilityQuery(timeZone)
         bookableResourcesManager.availability(accountIdOf(calendarId), query.start, query.end, query.timeZone, query.rrule)
     }
@@ -97,7 +99,7 @@ public class CalendarBookableResourcesManager internal constructor(
         uuid: BookableResourceUuid,
         timing: EventTiming,
         timeZone: TimeZone = TimeZone.currentSystemDefault(),
-    ): Boolean = sdkCaller(operation = "check bookable resource $uuid availability for calendar $calendarId") {
+    ): Boolean = sdkCaller(operation = "check bookable resource availability", uuid.toLog(), calendarId.toLog()) {
         val query = timing.toResourceAvailabilityQuery(timeZone)
         bookableResourcesManager.isAvailable(accountIdOf(calendarId), uuid, query.start, query.end, query.timeZone, query.rrule)
     }
@@ -111,7 +113,7 @@ public class CalendarBookableResourcesManager internal constructor(
         uuids: Set<BookableResourceUuid>,
         from: Instant,
         to: Instant,
-    ): Map<BookableResourceUuid, List<BusyPeriod>> = sdkCaller(operation = "read bookable resources busy periods for calendar $calendarId") {
+    ): Map<BookableResourceUuid, List<BusyPeriod>> = sdkCaller(operation = "read bookable resources busy periods", calendarId.toLog()) {
         bookableResourcesManager.busyPeriods(accountIdOf(calendarId), uuids, from, to)
     }
 

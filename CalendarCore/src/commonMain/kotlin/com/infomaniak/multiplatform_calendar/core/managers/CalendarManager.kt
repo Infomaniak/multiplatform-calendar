@@ -309,7 +309,7 @@ public class CalendarManager internal constructor(
      */
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun syncEvents() {
-        syncEvents(policy = SyncPolicy.Conflate)
+        val _ = syncEvents(policy = SyncPolicy.Conflate)
     }
 
     /**

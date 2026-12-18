@@ -36,6 +36,16 @@ class ReportFailureTest {
     }
 
     @Test
+    fun dataIsCapturedWithTheFailure() {
+        val failure = IllegalStateException("boom")
+        val data = mapOf("calendarId" to "https://example.com/calendar")
+
+        crashReport.reportFailure(failure, MESSAGE, data) { FailureKind.Unexpected }
+
+        assertEquals(listOf(ExceptionCapture(MESSAGE, failure, data)), crashReport.exceptionCaptures)
+    }
+
+    @Test
     fun handledAndNetworkFailuresAreNotCaptured() {
         crashReport.reportFailure(IllegalStateException("handled"), MESSAGE) { FailureKind.Handled }
         crashReport.reportFailure(IllegalStateException("network"), MESSAGE) { FailureKind.Network }

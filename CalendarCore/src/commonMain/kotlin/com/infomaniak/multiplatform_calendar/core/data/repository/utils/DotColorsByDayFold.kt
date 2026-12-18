@@ -203,6 +203,31 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
             stopWhen = if (stopAtFirst) ({ found }) else null,
             scanBudget = budget,
         ) { startLocal, startInstant, endLocal ->
+            if (!stopAtFirst && !row.isAllDay) {
+                val displayStart = startInstant.toLocalDateTime(timeZone)
+                val existing = this[displayStart.date]?.get(dotColor)
+                if (existing != null && existing.displayStart < displayStart) {
+                    // This start cannot win its own day's earliest-slot reduction anymore; only the
+                    // later days of a multi-day instance can still gain a dot, so record those
+                    // without re-touching the start day or building an occurrence key for it.
+                    val bounds = timing.bounds.movedTo(startLocal, endLocal)
+                    val end = bounds.endIn(timeZone)
+                    if (minOf(end.lastInclusiveDay(notBefore = displayStart.date), days.endInclusive) > displayStart.date) {
+                        val key = timing.recurrenceKeyAt(startLocal, startInstant)
+                        if (key.canonical !in excludedKeys && key.canonical !in overriddenKeys) {
+                            recordCoveredDays(
+                                start = bounds.startIn(timeZone),
+                                end = end,
+                                visibleDays = displayStart.date.plus(1, DateTimeUnit.DAY)..days.endInclusive,
+                                dotColor = dotColor,
+                                isAllDay = row.isAllDay,
+                                occurrenceSortId = OccurrenceId.Recurrence(row.eventId, key).value,
+                            )
+                        }
+                    }
+                    return@forEachInstance
+                }
+            }
             val key = timing.recurrenceKeyAt(startLocal, startInstant)
             if (key.canonical !in excludedKeys && key.canonical !in overriddenKeys) {
                 val bounds = timing.bounds.movedTo(startLocal, endLocal)

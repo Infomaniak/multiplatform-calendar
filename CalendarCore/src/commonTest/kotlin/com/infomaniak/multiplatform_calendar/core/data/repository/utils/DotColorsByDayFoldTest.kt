@@ -249,6 +249,7 @@ class DotColorsByDayFoldTest {
         val cases = listOf(
             RecurrenceRule(freq = Frequency.Secondly, interval = 1800),
             RecurrenceRule(freq = Frequency.Minutely, interval = 17),
+            RecurrenceRule(freq = Frequency.Minutely, occurrenceCount = 5_000),
             RecurrenceRule(freq = Frequency.Hourly, interval = 5),
             RecurrenceRule(freq = Frequency.Hourly, interval = 30),
             RecurrenceRule(freq = Frequency.Hourly, occurrenceCount = 15),
@@ -266,6 +267,26 @@ class DotColorsByDayFoldTest {
         }
     }
 
+
+    @Test
+    fun spanningInstanceKeepsItsLaterDaysDottedWhenItsStartDayIsAlreadyDotted() = runTest {
+        val master = row(eventId = "event://spanning", calendarColor = blue, startHour = 6, endHour = 19)
+            .copy(rrule = RecurrenceRule(freq = Frequency.Hourly, interval = 12))
+        val plain = row(eventId = "event://plain-three", calendarColor = red, startHour = 3, endHour = 4)
+            .copy(
+                dtStart = LocalDateTime(2026, 6, 16, 3, 0),
+                dtEndEffective = LocalDateTime(2026, 6, 16, 4, 0),
+            )
+        val actual = listOf(master, plain).foldToDailyDotColors(
+            rangeStart = dayStart.toInstant(utc),
+            rangeEnd = LocalDateTime(2026, 6, 17, 0, 0).toInstant(utc),
+            timeZone = utc,
+        )
+        assertEquals(listOf(blue), actual.sourceColorsOn(dayStart))
+        // The 18:00 instance loses its own day to the 06:00 instance but must still dot Jun 16,
+        // where it is displayed at midnight — earlier than the plain 03:00 event.
+        assertEquals(listOf(blue, red), actual.sourceColorsOn(LocalDateTime(2026, 6, 16, 0, 0)))
+    }
 
     @Test
     fun explicitDatesAndExclusionsMatchOriginalExpansion() = runTest {

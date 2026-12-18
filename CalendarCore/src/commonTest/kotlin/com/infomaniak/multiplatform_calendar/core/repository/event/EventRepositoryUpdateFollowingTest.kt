@@ -24,6 +24,7 @@ import com.infomaniak.multiplatform_calendar.core.data.mapper.toEdit
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.AlarmListEdit
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceTarget
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Organizer
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.AlarmTrigger
@@ -37,6 +38,7 @@ import com.infomaniak.multiplatform_calendar.core.utils.upsert
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteAttendeesChange
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDateListChange
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDateListLine
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavEventRef
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventEdit
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteOrganizerChange
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceChange
@@ -230,7 +232,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
         )
         eventDao().upsert(listOf(EventWithRawIcs(master, "BEGIN:VEVENT", emptyList())))
 
-        repository.updateEvent(
+        val written = repository.updateEvent(
             sourceCredentials = CREDENTIALS,
             destinationCredentials = CREDENTIALS,
             target = OccurrenceTarget.Recurring(occurrenceOf(master.id, LocalDateTime(2026, 6, 15, 10, 0)), RecurrenceScope.ThisAndFollowing),
@@ -243,6 +245,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
         // Nothing precedes the first instance, so there is no series to leave behind and none to create.
         assertEquals(listOf("patch"), fakeCaldav.calls)
         assertEquals("Renamed", fakeCaldav.patches.single().summary)
+        assertEquals(OccurrenceId.Master(master.id), written)
     }
 
     @Test
@@ -255,8 +258,9 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
         )
         val override = overrideEntity(master.id, originalStart = LocalDateTime(2026, 6, 18, 10, 0))
         eventDao().upsert(listOf(EventWithRawIcs(master, "BEGIN:VEVENT", listOf(override))))
+        fakeCaldav.createdRef = RemoteDavEventRef(url = "https://cal/main/tail.ics", etag = "etag-tail")
 
-        repository.updateEvent(
+        val written = repository.updateEvent(
             sourceCredentials = CREDENTIALS,
             destinationCredentials = CREDENTIALS,
             target = OccurrenceTarget.Recurring(occurrenceOf(master.id, LocalDateTime(2026, 6, 17, 10, 0)), RecurrenceScope.ThisAndFollowing),
@@ -268,6 +272,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
 
         // Should the patch fail, the tail shows twice — which beats losing it outright.
         assertEquals(listOf("build", "override", "create", "patch"), fakeCaldav.calls)
+        assertEquals(OccurrenceId.Master(EventId("https://cal/main/tail.ics")), written)
     }
 
     @Test
@@ -560,7 +565,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
         ).copy(exDates = listOf(icalUtc(2026, 6, 17)))
         eventDao().upsert(listOf(EventWithRawIcs(master, "BEGIN:VEVENT", emptyList())))
 
-        repository.updateEvent(
+        val written = repository.updateEvent(
             sourceCredentials = CREDENTIALS,
             destinationCredentials = CREDENTIALS,
             target = OccurrenceTarget.Recurring(occurrenceOf(master.id, LocalDateTime(2026, 6, 17, 10, 0)), RecurrenceScope.ThisAndFollowing),
@@ -575,6 +580,7 @@ internal class EventRepositoryUpdateFollowingTest : EventRepositoryTestBase() {
         // Only a target left over from before the exclusion reaches here: splitting would resurrect it.
         assertEquals(emptyList(), fakeCaldav.calls)
         assertEquals("Daily recurring", eventDao().getEvent(master.id)?.content?.summary)
+        assertNull(written)
     }
 
     @Test

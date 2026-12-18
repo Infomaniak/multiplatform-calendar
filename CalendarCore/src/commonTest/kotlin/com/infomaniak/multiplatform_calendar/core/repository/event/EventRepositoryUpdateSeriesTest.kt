@@ -28,6 +28,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.AttendeeRol
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Classification
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Location
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceTarget
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Organizer
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.ParticipationStatus
@@ -62,13 +63,11 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
         )
         eventDao().upsert(listOf(EventWithRawIcs(master, "BEGIN:VEVENT", emptyList())))
 
-        repository.updateEvent(
+        val target = occurrenceOf(master.id, LocalDateTime(2026, 6, 16, 10, 0))
+        val written = repository.updateEvent(
             sourceCredentials = CREDENTIALS,
             destinationCredentials = CREDENTIALS,
-            target = OccurrenceTarget.Recurring(
-                occurrenceOf(master.id, LocalDateTime(2026, 6, 16, 10, 0)),
-                RecurrenceScope.ThisOccurrence,
-            ),
+            target = OccurrenceTarget.Recurring(target, RecurrenceScope.ThisOccurrence),
             // The app hands back the slot it displayed, the 16th, which the override must carry.
             data = editData(
                 title = "Moved",
@@ -84,6 +83,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
         assertEquals("20260616T100000Z", edit.dtStart)
         assertEquals("20260616T110000Z", edit.dtEnd)
         assertEquals(emptyList(), fakeCaldav.patches, "the master itself must not be patched")
+        assertEquals(target, written)
     }
 
     @Test
@@ -191,7 +191,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
         )
         eventDao().upsert(listOf(EventWithRawIcs(master, "BEGIN:VEVENT", emptyList())))
 
-        repository.updateEvent(
+        val written = repository.updateEvent(
             sourceCredentials = CREDENTIALS,
             destinationCredentials = CREDENTIALS,
             target = OccurrenceTarget.Recurring(
@@ -212,6 +212,7 @@ internal class EventRepositoryUpdateSeriesTest : EventRepositoryTestBase() {
         assertEquals("20260615T100000Z", edit.dtStart)
         assertEquals("20260615T110000Z", edit.dtEnd)
         assertEquals(emptyList(), fakeCaldav.overrideUpserts)
+        assertEquals(OccurrenceId.Master(master.id), written)
     }
 
     @Test

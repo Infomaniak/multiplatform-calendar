@@ -19,14 +19,24 @@ package com.infomaniak.multiplatform_calendar.core.managers
 
 import com.infomaniak.multiplatform_calendar.core.RobolectricTestsBase
 import com.infomaniak.multiplatform_calendar.core.data.local.CalendarDatabase
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.AccountEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.CalendarEntity
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.DefaultReminderEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.getCalendarDatabase
 import com.infomaniak.multiplatform_calendar.core.data.remote.AuthDataSource
+import com.infomaniak.multiplatform_calendar.core.data.remote.SyncedSettingsRemoteDataSource
 import com.infomaniak.multiplatform_calendar.core.data.repository.AccountRepository
-import com.infomaniak.multiplatform_calendar.core.data.repository.SettingsRepository
+import com.infomaniak.multiplatform_calendar.core.data.repository.CalendarRepository
+import com.infomaniak.multiplatform_calendar.core.data.repository.LocalSettingsRepository
+import com.infomaniak.multiplatform_calendar.core.data.repository.SyncedSettingsRepository
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.AlarmAction
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.AlarmTrigger
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.EventAlarm
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.TriggerRelation
 import com.infomaniak.multiplatform_calendar.core.domain.model.settings.CalendarNotificationSettings
 import com.infomaniak.multiplatform_calendar.core.managers.utils.SdkCaller
+import com.infomaniak.multiplatform_calendar.core.repository.event.FakeCaldavClient
 import com.infomaniak.multiplatform_calendar.core.utils.DatabaseProviderFactory
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.DavAccount
 import com.infomaniak.multiplatform_core.account.domain.model.AccountId
@@ -34,12 +44,14 @@ import com.infomaniak.multiplatform_core.crashreport.NoOpCrashReport
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class SettingsManagerTest : RobolectricTestsBase() {
@@ -57,7 +69,26 @@ class SettingsManagerTest : RobolectricTestsBase() {
             authDataSource = AuthDataSource(HttpClient(MockEngine { error("AuthDataSource must not be called in this test") })),
             dropCaldavConnections = {},
         )
-        manager = SettingsManager(accountRepository, SettingsRepository(database.settingsDao()), SdkCaller(NoOpCrashReport))
+        val calendarRepository = CalendarRepository(
+            caldavClient = FakeCaldavClient(),
+            accountDao = database.accountDao(),
+            calendarDao = database.calendarDao(),
+            crashReport = NoOpCrashReport,
+            eventDao = database.eventDao(),
+        )
+        val syncedSettingsRepository = SyncedSettingsRepository(
+            settingsDao = database.settingsDao(),
+            remoteDataSource = SyncedSettingsRemoteDataSource(
+                HttpClient(MockEngine { error("The network must not be called in this test") }),
+            ),
+        )
+        manager = SettingsManager(
+            accountRepository = accountRepository,
+            calendarRepository = calendarRepository,
+            syncedSettingsRepository = syncedSettingsRepository,
+            localSettingsRepository = LocalSettingsRepository(database.settingsDao()),
+            sdkCaller = SdkCaller(NoOpCrashReport),
+        )
     }
 
     @AfterTest
@@ -65,6 +96,29 @@ class SettingsManagerTest : RobolectricTestsBase() {
         if (::database.isInitialized) database.close()
     }
 
+    @Test
+    fun observeDefaultAlarms_mapsVisibleRemindersToRelativeStartAlarms() = runTest {
+        database.accountDao().insert(AccountEntity(ACCOUNT_ID))
+        val calendarId = CalendarId("https://dav.example/cal/work/")
+        database.calendarDao().insert(CalendarEntity(id = calendarId, accountId = ACCOUNT_ID, displayName = "Work", color = null))
+        database.settingsDao().insertDefaultReminders(
+            listOf(
+                DefaultReminderEntity(ACCOUNT_ID, uuid = "u1", minutesBefore = 15, type = "DISPLAY", extra = null, position = 0),
+                DefaultReminderEntity(ACCOUNT_ID, uuid = "hook", minutesBefore = 120, type = "WEBHOOK", extra = "hook-extra", position = 1),
+                DefaultReminderEntity(ACCOUNT_ID, uuid = "u2", minutesBefore = -5, type = "EMAIL", extra = null, position = 2),
+            ),
+        )
+
+        assertEquals(
+            listOf(
+                EventAlarm(
+                    action = AlarmAction.Display,
+                    trigger = AlarmTrigger.Relative(offset = -(15.minutes), relatedTo = TriggerRelation.Start),
+                ),
+            ),
+            manager.observeDefaultAlarms(calendarId).first(),
+        )
+    }
     /** An account without calendars, so that only the account change itself can make the flow emit. */
     @Test
     fun observeCalendarNotificationSettings_emitsOnceTheLastAccountIsRemoved() = runTest(timeout = 10.seconds) {
@@ -92,5 +146,9 @@ class SettingsManagerTest : RobolectricTestsBase() {
         accountRepository.updateVisibility(accountId, isVisible = false)
 
         assertEquals(emptyMap(), emissions.receive())
+    }
+
+    private companion object {
+        val ACCOUNT_ID = AccountId(1)
     }
 }

@@ -20,6 +20,7 @@ package com.infomaniak.multiplatform_calendar.core.managers
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toLog
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toRemote
 import com.infomaniak.multiplatform_calendar.core.data.repository.AccountRepository
+import com.infomaniak.multiplatform_calendar.core.data.repository.SyncedSettingsRepository
 import com.infomaniak.multiplatform_calendar.core.domain.model.account.DavCredentials
 import com.infomaniak.multiplatform_calendar.core.domain.model.exceptions.CalendarSdkException
 import com.infomaniak.multiplatform_calendar.core.managers.utils.SdkCaller
@@ -46,6 +47,7 @@ public class AccountManager internal constructor(
     private val contactsManager: ContactsManager,
     private val calendarBookableResourcesManager: CalendarBookableResourcesManager,
     private val calendarOrganisationsManager: CalendarOrganisationsManager,
+    private val syncedSettingsRepository: SyncedSettingsRepository,
     private val sdkCaller: SdkCaller,
     private val appEnvironment: AppEnvironment,
 ) {
@@ -65,6 +67,7 @@ public class AccountManager internal constructor(
                 contactsManager.initAccount(accountId, accessToken)
                 calendarBookableResourcesManager.bookableResourcesManager.initAccount(accountId, accessToken)
                 calendarOrganisationsManager.organisationsManager.initAccount(accountId, accessToken)
+                syncedSettingsRepository.initAccount(accountId, accessToken)
                 accountRepository.storeCredentials(accountId, credentials.toRemote(appEnvironment))
             }
         }
@@ -78,6 +81,7 @@ public class AccountManager internal constructor(
                 contactsManager.removeAccount(accountId)
                 calendarBookableResourcesManager.bookableResourcesManager.removeAccount(accountId)
                 calendarOrganisationsManager.organisationsManager.removeAccount(accountId)
+                syncedSettingsRepository.removeAccount(accountId)
             }
         }
     }

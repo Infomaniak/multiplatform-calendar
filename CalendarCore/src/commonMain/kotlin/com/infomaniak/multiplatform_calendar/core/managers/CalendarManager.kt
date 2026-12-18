@@ -21,6 +21,7 @@ import com.infomaniak.multiplatform_calendar.core.data.mapper.toSections
 import com.infomaniak.multiplatform_calendar.core.data.repository.AccountRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.CalendarRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.EventRepository
+import com.infomaniak.multiplatform_calendar.core.data.repository.SyncedSettingsRepository
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.Calendar
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarEditData
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
@@ -94,6 +95,7 @@ public class CalendarManager internal constructor(
     private val meetManager: MeetManager,
     private val calendarBookableResourcesManager: CalendarBookableResourcesManager,
     private val calendarOrganisationsManager: CalendarOrganisationsManager,
+    private val syncedSettingsRepository: SyncedSettingsRepository,
     private val sdkCaller: SdkCaller,
     private val syncCoordinator: SyncCoordinator,
 ) {
@@ -551,6 +553,7 @@ public class CalendarManager internal constructor(
         if (visibleAccountIds.isNotEmpty()) {
             launch { syncOrganisations(visibleAccountIds) }
             launch { syncBookableResources(visibleAccountIds) }
+            launch { syncDefaultReminders(visibleAccountIds) }
         }
         accountRepository.syncCurrentAccounts { accountId, credentials ->
             calendarRepository.syncEvents(accountId = accountId, credentials = credentials)
@@ -579,6 +582,12 @@ public class CalendarManager internal constructor(
             sdkCaller(operation = "sync bookable resources") {
                 calendarBookableResourcesManager.bookableResourcesManager.sync(accountIds)
             }
+        }.cancellable()
+    }
+
+    private suspend fun syncDefaultReminders(accountIds: Set<AccountId>) {
+        runCatching {
+            sdkCaller(operation = "sync default reminders") { syncedSettingsRepository.sync(accountIds) }
         }.cancellable()
     }
 

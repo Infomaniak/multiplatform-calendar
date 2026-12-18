@@ -33,7 +33,7 @@ import kotlinx.coroutines.flow.map
 
 @SingleIn(AppScope::class)
 @Inject
-internal class SettingsRepository(private val settingsDao: SettingsDao) {
+internal class LocalSettingsRepository(private val settingsDao: SettingsDao) {
 
     fun observeAccountNotificationsEnabled(accountId: AccountId): Flow<Boolean> {
         return settingsDao.observeAccountNotificationsEnabled(accountId).map { it ?: true }

@@ -28,7 +28,7 @@ import com.infomaniak.multiplatform_calendar.core.data.local.getCalendarDatabase
 import com.infomaniak.multiplatform_calendar.core.data.remote.AuthDataSource
 import com.infomaniak.multiplatform_calendar.core.data.repository.AccountRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.CalendarRepository
-import com.infomaniak.multiplatform_calendar.core.data.repository.SettingsRepository
+import com.infomaniak.multiplatform_calendar.core.data.repository.LocalSettingsRepository
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarType
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
@@ -178,7 +178,7 @@ class CalendarRepositoryTest : RobolectricTestsBase() {
             FakeCalendarSyncRemoteSource(calendars = listOf(RemoteDavCalendar(url = calendarId.url, displayName = "Cal"))),
         )
         repository.syncEvents(accountId, fakeCredentials())
-        val settings = SettingsRepository(database.settingsDao())
+        val settings = LocalSettingsRepository(database.settingsDao())
         settings.setAccountNotificationsEnabled(accountId, enabled = false)
         settings.setCalendarNotificationsEnabled(calendarId, enabled = false)
         settings.setCalendarNotificationTopicEnabled(calendarId, NotificationTopic.Reminders, enabled = false)

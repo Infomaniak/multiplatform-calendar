@@ -30,12 +30,19 @@ import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.Qualifier
 import dev.zacsweers.metro.SingleIn
 import io.ktor.client.HttpClient
+import io.ktor.serialization.kotlinx.json.DefaultJson
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.Json
 import kotlin.experimental.ExperimentalObjCRefinement
 import kotlin.native.HiddenFromObjC
 
+/** The user preferences API is the only one exchanging camelCase JSON with us. */
+@OptIn(ExperimentalSerializationApi::class)
+internal val userPreferencesJson: Json = Json(DefaultJson) { ignoreUnknownKeys = true }
+
 @OptIn(ExperimentalObjCRefinement::class)
 @HiddenFromObjC
-public enum class Api { Infomaniak, Contacts, BookableResources, Organisations }
+public enum class Api { Infomaniak, Contacts, BookableResources, Organisations, UserPreferences }
 
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
@@ -67,4 +74,15 @@ public interface HttpClientsModule {
     @Provides
     private fun provideOrganisationsHttpClient(appEnvironment: AppEnvironment, networkSettings: NetworkSettings): HttpClient =
         createOrganisationsHttpClient(appEnvironment, networkSettings)
+
+    @HttpClientFor(Api.UserPreferences)
+    @SingleIn(AppScope::class)
+    @Provides
+    private fun provideUserPreferencesHttpClient(appEnvironment: AppEnvironment, networkSettings: NetworkSettings): HttpClient =
+        createHttpClient(
+            host = appEnvironment.hostOf(InfomaniakService.Calendar),
+            basePath = "api/",
+            networkSettings = networkSettings,
+            json = userPreferencesJson,
+        )
 }

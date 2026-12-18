@@ -27,7 +27,13 @@ import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventTimingE
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventWithRawIcs
 import com.infomaniak.multiplatform_calendar.core.data.local.getCalendarDatabase
 import com.infomaniak.multiplatform_calendar.core.data.remote.AuthDataSource
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.AlarmListEdit
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventEditData
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceId
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceTarget
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.zonedTiming
+import com.infomaniak.multiplatform_calendar.core.domain.model.exceptions.CalendarSdkException
 import com.infomaniak.multiplatform_calendar.core.localization.meetRoomDescriptionBlock
 import com.infomaniak.multiplatform_calendar.core.data.repository.AccountRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.CalendarRepository
@@ -73,6 +79,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
@@ -393,6 +400,35 @@ class CalendarManagerTest : RobolectricTestsBase() {
         assertIs<ImportOutcome.Failed>(firstResults[0].outcome)
         assertEquals(ImportOutcome.Imported, firstResults[1].outcome)
         assertEquals(ImportOutcome.AlreadyImported, secondResults.single().outcome)
+    }
+
+    @Test
+    fun updateEvent_whenTheEventIsNoLongerStored_throws() = runTest {
+        val calendarId = CalendarId("https://dav.example/calendars/main/")
+        val manager = createManager(FakeCaldavClient())
+
+        assertFailsWith<CalendarSdkException> {
+            manager.updateEvent(
+                target = OccurrenceTarget.Single(OccurrenceId.Master(EventId("${calendarId.url}deleted.ics"))),
+                data = EventEditData(
+                    title = "Renamed",
+                    timing = zonedTiming(
+                        start = LocalDateTime(2026, 6, 15, 10, 0),
+                        end = LocalDateTime(2026, 6, 15, 11, 0),
+                        zone = TimeZone.UTC,
+                    ),
+                    location = null,
+                    description = null,
+                    timeBlocking = null,
+                    calendarId = calendarId,
+                    eventColor = null,
+                    alarms = AlarmListEdit.Preserve,
+                    attendees = emptyList(),
+                    organizer = null,
+                    meetRoom = null,
+                ),
+            )
+        }
     }
 
     private fun createManager(

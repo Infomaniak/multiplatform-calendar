@@ -99,13 +99,14 @@ internal class EventRepositoryCreateUpdateTest : EventRepositoryTestBase() {
         )
         fakeCaldav.createdRef = RemoteDavEventRef(url = "https://cal/target/event.ics", etag = "etag-new")
 
-        repository.updateEvent(
+        val written = repository.updateEvent(
             sourceCredentials = CREDENTIALS,
             destinationCredentials = CREDENTIALS,
             eventId = oldId,
             data = editData(title = "Renamed", calendarId = target),
         )
 
+        assertEquals(EventId("https://cal/target/event.ics"), written)
         // Remote choreography: create on the target (with the patched ICS), then delete the source.
         assertEquals(listOf("calendar://target" to fakeCaldav.patchedEvent.icsData), fakeCaldav.creates)
         assertEquals(listOf(oldId.url to "etag-old"), fakeCaldav.deletes)
@@ -219,13 +220,14 @@ internal class EventRepositoryCreateUpdateTest : EventRepositoryTestBase() {
             lastModified = "20260615T090000Z",
         )
 
-        repository.updateEvent(
+        val written = repository.updateEvent(
             sourceCredentials = CREDENTIALS,
             destinationCredentials = CREDENTIALS,
             eventId = eventId,
             data = editData(title = "Renamed"),
         )
 
+        assertEquals(eventId, written)
         val updated = database.eventDao().getEvent(eventId)!!
         assertEquals("Renamed", updated.content.summary)
         assertEquals(fakeCaldav.patchedEvent.icsData, database.eventDao().getRawIcs(eventId))
@@ -284,11 +286,12 @@ internal class EventRepositoryCreateUpdateTest : EventRepositoryTestBase() {
         )
         fakeCaldav.createdRef = RemoteDavEventRef(url = "https://cal/main/new.ics", etag = "etag-1")
 
-        repository.createEvent(
+        val written = repository.createEvent(
             credentials = CREDENTIALS,
             data = editData(title = "Fresh"),
         )
 
+        assertEquals(OccurrenceId.Master(EventId("https://cal/main/new.ics")), written)
         assertEquals(listOf("calendar://main" to fakeCaldav.patchedEvent.icsData), fakeCaldav.creates)
         val created = database.eventDao().getEvent(EventId("https://cal/main/new.ics"))!!
         assertEquals(CALENDAR_ID, created.calendarId)
@@ -425,13 +428,14 @@ internal class EventRepositoryCreateUpdateTest : EventRepositoryTestBase() {
             ),
         )
 
-        repository.updateEvent(
+        val written = repository.updateEvent(
             sourceCredentials = CREDENTIALS,
             destinationCredentials = CREDENTIALS,
             target = OccurrenceTarget.Single(OccurrenceId.Master(eventId)),
             data = editData(title = "Renamed"),
         )
 
+        assertEquals(OccurrenceId.Master(eventId), written)
         assertEquals(true, database.calendarDao().findById(CALENDAR_ID)!!.isVisible)
     }
 

@@ -17,6 +17,7 @@
  */
 package com.infomaniak.multiplatform_calendar.core.utils
 
+import com.infomaniak.multiplatform_calendar.core.domain.model.sync.SyncOutcome
 import com.infomaniak.multiplatform_calendar.core.extensions.SyncResult
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
@@ -63,19 +64,43 @@ internal class SyncCoordinator {
         val _ = latestRequestId.incrementAndFetch()
 
         executionMutex.withLock {
-            while (true) {
-                currentCoroutineContext().ensureActive()
+            runPendingRequests(syncAction)
+        }
+    }
 
-                val batchId = latestRequestId.load().takeIf { it > lastCompletedRequestId } ?: break
-                val result = syncAction()
+    @OptIn(ExperimentalAtomicApi::class)
+    suspend fun runIfIdle(syncAction: suspend () -> SyncResult): SyncOutcome {
+        currentCoroutineContext().ensureActive()
 
-                lastCompletedRequestId = batchId
+        if (!executionMutex.tryLock()) {
+            return SyncOutcome.SkippedAlreadyRunning
+        }
 
-                if (result == SyncResult.NeedsResync) {
-                    val _ = latestRequestId.compareAndSet(expectedValue = batchId, newValue = batchId + 1)
-                }
+        try {
+            currentCoroutineContext().ensureActive()
+
+            val _ = latestRequestId.incrementAndFetch()
+            runPendingRequests(syncAction)
+
+            return SyncOutcome.Completed
+        } finally {
+            executionMutex.unlock()
+        }
+    }
+
+    @OptIn(ExperimentalAtomicApi::class)
+    private suspend fun runPendingRequests(syncAction: suspend () -> SyncResult) {
+        while (true) {
+            currentCoroutineContext().ensureActive()
+
+            val batchId = latestRequestId.load().takeIf { it > lastCompletedRequestId } ?: break
+            val result = syncAction()
+
+            lastCompletedRequestId = batchId
+
+            if (result == SyncResult.NeedsResync) {
+                val _ = latestRequestId.compareAndSet(expectedValue = batchId, newValue = batchId + 1)
             }
         }
     }
 }
-

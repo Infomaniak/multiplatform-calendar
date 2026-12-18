@@ -17,10 +17,14 @@
  */
 package com.infomaniak.multiplatform_calendar.core.utils
 
+import com.infomaniak.multiplatform_calendar.core.domain.model.sync.SyncOutcome
 import com.infomaniak.multiplatform_calendar.core.extensions.SyncResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -32,7 +36,9 @@ import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalAtomicApi::class)
@@ -110,5 +116,197 @@ class SyncCoordinatorConcurrencyTest {
                     assertEquals(2, calls.load(), "Requests must share one follow-up pass")
                 }
             }
+        }
+
+    @Test
+    fun runIfIdle_overlappingRegularSynchronization_skipsEveryOpportunisticRequest() =
+        runTest(timeout = 30.seconds) {
+            val coordinator = SyncCoordinator()
+            val callerCount = 16
+            val firstPassEntered = CompletableDeferred<Unit>()
+            val releaseFirstPass = CompletableDeferred<Unit>()
+            val attemptedRequests = AtomicInt(0)
+            val skippedRequests = AtomicInt(0)
+            val calls = AtomicInt(0)
+
+            val regular = launch(Dispatchers.Default) {
+                coordinator.runConflated {
+                    calls.incrementAndFetch()
+                    firstPassEntered.complete(Unit)
+                    releaseFirstPass.await()
+                    SyncResult.Completed
+                }
+            }
+
+            firstPassEntered.await()
+
+            val opportunistic = List(callerCount) {
+                launch(Dispatchers.Default) {
+                    val request = launch(start = CoroutineStart.UNDISPATCHED) {
+                        val outcome = coordinator.runIfIdle {
+                            error("A blocked coordinator must skip opportunistic synchronization")
+                        }
+                        if (outcome == SyncOutcome.SkippedAlreadyRunning) skippedRequests.incrementAndFetch()
+                    }
+
+                    attemptedRequests.incrementAndFetch()
+                    request.join()
+                }
+            }
+
+            opportunistic.joinAll()
+
+            assertEquals(callerCount, attemptedRequests.load())
+            assertEquals(callerCount, skippedRequests.load())
+            assertEquals(1, calls.load())
+            assertTrue(regular.isActive)
+
+            releaseFirstPass.complete(Unit)
+            regular.join()
+
+            assertEquals(1, calls.load(), "Skipped requests must not schedule another pass")
+        }
+
+    @Test
+    fun runIfIdle_concurrentOpportunisticRequests_executeOnlyOneAction() =
+        runTest(timeout = 30.seconds) {
+            repeat(50) {
+                coroutineScope {
+                    val coordinator = SyncCoordinator()
+                    val callerCount = 16
+                    val actionEntered = CompletableDeferred<Unit>()
+                    val releaseAction = CompletableDeferred<Unit>()
+                    val startCallers = CompletableDeferred<Unit>()
+                    val allCallersStarted = CompletableDeferred<Unit>()
+                    val started = AtomicInt(0)
+                    val calls = AtomicInt(0)
+                    val completed = AtomicInt(0)
+                    val skipped = AtomicInt(0)
+
+                    val callers = List(callerCount) {
+                        launch(Dispatchers.Default) {
+                            startCallers.await()
+
+                            val request = launch(start = CoroutineStart.UNDISPATCHED) {
+                                val outcome = coordinator.runIfIdle {
+                                    calls.incrementAndFetch()
+                                    actionEntered.complete(Unit)
+                                    releaseAction.await()
+                                    SyncResult.Completed
+                                }
+
+                                when (outcome) {
+                                    SyncOutcome.Completed -> completed.incrementAndFetch()
+                                    SyncOutcome.SkippedAlreadyRunning -> skipped.incrementAndFetch()
+                                }
+                            }
+
+                            if (started.incrementAndFetch() == callerCount) {
+                                allCallersStarted.complete(Unit)
+                            }
+                            request.join()
+                        }
+                    }
+
+                    startCallers.complete(Unit)
+                    actionEntered.await()
+                    allCallersStarted.await()
+
+                    assertEquals(1, calls.load())
+
+                    releaseAction.complete(Unit)
+                    callers.joinAll()
+
+                    assertEquals(1, completed.load())
+                    assertEquals(callerCount - 1, skipped.load())
+                    assertEquals(1, calls.load())
+                }
+            }
+        }
+
+    @Test
+    fun runIfIdle_regularAndOpportunisticActions_neverRunInParallel() =
+        runTest(timeout = 30.seconds) {
+            val coordinator = SyncCoordinator()
+            val opportunisticStarted = CompletableDeferred<Unit>()
+            val releaseOpportunistic = CompletableDeferred<Unit>()
+            val active = AtomicInt(0)
+            val parallelExecution = AtomicBoolean(false)
+            val opportunisticCalls = AtomicInt(0)
+            val regularCalls = AtomicInt(0)
+
+            val opportunistic = launch(Dispatchers.Default) {
+                val outcome = coordinator.runIfIdle {
+                    if (active.incrementAndFetch() != 1) parallelExecution.store(true)
+
+                    try {
+                        opportunisticCalls.incrementAndFetch()
+                        opportunisticStarted.complete(Unit)
+                        releaseOpportunistic.await()
+                        SyncResult.Completed
+                    } finally {
+                        active.decrementAndFetch()
+                    }
+                }
+                assertEquals(SyncOutcome.Completed, outcome)
+            }
+
+            opportunisticStarted.await()
+
+            val regular = launch(
+                context = Dispatchers.Default,
+                start = CoroutineStart.UNDISPATCHED,
+            ) {
+                coordinator.runConflated {
+                    if (active.incrementAndFetch() != 1) parallelExecution.store(true)
+                    try {
+                        regularCalls.incrementAndFetch()
+                        SyncResult.Completed
+                    } finally {
+                        active.decrementAndFetch()
+                    }
+                }
+            }
+
+            assertTrue(regular.isActive)
+
+            releaseOpportunistic.complete(Unit)
+            opportunistic.join()
+            regular.join()
+
+            assertEquals(2, opportunisticCalls.load())
+            assertEquals(0, regularCalls.load())
+            assertFalse(parallelExecution.load(), "Sync actions ran simultaneously")
+        }
+
+    @Test
+    fun runIfIdle_failureAndCancellation_releaseMutex() =
+        runTest(timeout = 30.seconds) {
+            val coordinator = SyncCoordinator()
+            val failing = async(Dispatchers.Default) {
+                assertFailsWith<IllegalStateException> {
+                    coordinator.runIfIdle {
+                        error("Synchronization failed")
+                    }
+                }
+            }
+            failing.await()
+
+            val actionStarted = CompletableDeferred<Unit>()
+            val cancelled = launch(Dispatchers.Default) {
+                coordinator.runIfIdle {
+                    actionStarted.complete(Unit)
+                    awaitCancellation()
+                }
+            }
+
+            actionStarted.await()
+            cancelled.cancelAndJoin()
+
+            val completed = async(Dispatchers.Default) {
+                coordinator.runIfIdle { SyncResult.Completed }
+            }
+
+            assertEquals(SyncOutcome.Completed, completed.await())
         }
 }

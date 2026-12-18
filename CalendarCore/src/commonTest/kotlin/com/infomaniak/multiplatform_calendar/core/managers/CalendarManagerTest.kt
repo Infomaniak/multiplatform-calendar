@@ -34,6 +34,8 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceI
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceTarget
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.zonedTiming
 import com.infomaniak.multiplatform_calendar.core.domain.model.exceptions.CalendarSdkException
+import com.infomaniak.multiplatform_calendar.core.domain.model.sync.SyncOutcome
+import com.infomaniak.multiplatform_calendar.core.domain.model.sync.SyncPolicy
 import com.infomaniak.multiplatform_calendar.core.localization.meetRoomDescriptionBlock
 import com.infomaniak.multiplatform_calendar.core.data.repository.AccountRepository
 import com.infomaniak.multiplatform_calendar.core.data.repository.CalendarRepository
@@ -114,6 +116,52 @@ class CalendarManagerTest : RobolectricTestsBase() {
         val manager = createManager(remote, accountRepository)
 
         manager.syncEvents()
+
+        assertEquals(1, remote.syncCollectionCalls)
+    }
+
+    @Test
+    fun syncEvents_skipIfRunningWhenIdle_returnsCompletedAndRunsSinglePass() = runTest {
+        val accountId = AccountId(48)
+        val remote = CountingCalendarSyncRemoteSource(
+            calendarUrl = "https://dav.example/calendars/opportunistic/",
+        )
+        val accountRepository = createAccountRepository()
+        accountRepository.storeCredentials(
+            accountId = accountId,
+            credentials = DavAccount(baseUrl = "https://dav.example", username = "user", password = "secret"),
+        )
+        val manager = createManager(remote, accountRepository)
+
+        val outcome = manager.syncEvents(policy = SyncPolicy.SkipIfRunning)
+
+        assertEquals(SyncOutcome.Completed, outcome)
+        assertEquals(1, remote.syncCollectionCalls)
+    }
+
+    @Test
+    fun syncEvents_skipIfRunningWhileBusy_skipsWithoutSchedulingAnotherPass() = runTest {
+        val accountId = AccountId(49)
+        val remote = BlockingCalendarSyncRemoteSource(
+            calendarUrl = "https://dav.example/calendars/opportunistic-busy/",
+        )
+        val accountRepository = createAccountRepository()
+        accountRepository.storeCredentials(
+            accountId = accountId,
+            credentials = DavAccount(baseUrl = "https://dav.example", username = "user", password = "secret"),
+        )
+        val manager = createManager(remote, accountRepository)
+        val regular = async { manager.syncEvents() }
+
+        remote.firstSyncStarted.await()
+
+        val outcome = manager.syncEvents(policy = SyncPolicy.SkipIfRunning)
+
+        assertEquals(SyncOutcome.SkippedAlreadyRunning, outcome)
+        assertTrue(regular.isActive)
+
+        remote.releaseFirstSync.complete(Unit)
+        regular.await()
 
         assertEquals(1, remote.syncCollectionCalls)
     }

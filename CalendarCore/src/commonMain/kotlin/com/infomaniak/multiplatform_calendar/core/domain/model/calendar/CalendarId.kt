@@ -21,3 +21,7 @@ import kotlin.jvm.JvmInline
 
 @JvmInline
 public value class CalendarId(public val url: String)
+
+internal fun CalendarId.toLog(): Pair<String, String> = CALENDAR_ID_LOG_KEY to url
+
+private const val CALENDAR_ID_LOG_KEY = "calendarId"

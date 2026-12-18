@@ -32,11 +32,13 @@ import com.infomaniak.multiplatform_calendar.core.data.mapper.resolveRecurrenceS
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toDomain
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toEntitiesPreservingLocalPrefs
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toEntity
+import com.infomaniak.multiplatform_calendar.core.data.mapper.toLog
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toOverrideEntities
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toRemoteEdit
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.Calendar
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarEditData
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
+import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.toLog
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
 import com.infomaniak.multiplatform_calendar.core.extensions.forEachCancellable
 import com.infomaniak.multiplatform_calendar.core.extensions.toICalUtcDateTime
@@ -97,7 +99,11 @@ internal class CalendarRepository(
                 syncCalendarUntilStable(credentials, calendarEntity)
             }.cancellable().onFailure {
                 if (it is RustNetworkException) throw it
-                crashReport.capture(message = "Skip calendar ${calendarEntity.id}", exception = it)
+                crashReport.capture(
+                    message = "Skip calendar",
+                    exception = it,
+                    data = mapOf(calendarEntity.id.toLog()),
+                )
             }
         }
     }
@@ -142,7 +148,11 @@ internal class CalendarRepository(
                 }
             }.cancellable().onFailure {
                 if (it is RustNetworkException) throw it
-                crashReport.capture(message = "Skip calendar ${calendarEntity.id}", exception = it)
+                crashReport.capture(
+                    message = "Skip calendar",
+                    exception = it,
+                    data = mapOf(calendarEntity.id.toLog()),
+                )
             }
         }
     }
@@ -285,7 +295,7 @@ internal class CalendarRepository(
                     }
                     EventWithRawIcs(entity, event.icsData, overrides)
                 }
-            }.onFailure { crashReport.capture(message = "Skip event ${event.url}", exception = it) }
+            }.onFailure { crashReport.capture(message = "Skip event", exception = it, data = mapOf(event.toLog())) }
                 .getOrNull()
 
             if (eventWithRawIcs != null) {
@@ -318,8 +328,9 @@ internal class CalendarRepository(
 
     private fun logDroppedRecurrence(event: RemoteDavEvent, reason: String) {
         crashReport.capture(
-            message = "Dropped RRULE for event ${event.url}",
+            message = "Dropped RRULE",
             data = mapOf(
+                event.toLog(),
                 "reason" to reason,
                 "rrule" to event.rrule.orEmpty(),
                 "rdateCount" to event.rDates.size.toString(),
@@ -331,8 +342,8 @@ internal class CalendarRepository(
 
     private fun logThisAndFutureOverride(event: RemoteDavEvent) {
         crashReport.capture(
-            message = "Unsupported RANGE=THISANDFUTURE for event ${event.url}",
-            data = mapOf("rrule" to event.rrule.orEmpty()),
+            message = "Unsupported RANGE=THISANDFUTURE",
+            data = mapOf(event.toLog(), "rrule" to event.rrule.orEmpty()),
             level = CrashReportLevel.Warning,
         )
     }
@@ -343,12 +354,12 @@ internal class CalendarRepository(
         entities: List<EventWithRawIcs>,
     ) {
         crashReport.addBreadcrumb(
-            message = "Failed to upsert events for calendar $calendarId",
+            message = "Failed to upsert events",
             category = "database",
             level = CrashReportLevel.Error,
             data = mapOf(
                 "exception" to throwable.stackTraceToString(),
-                "calendarId" to calendarId.url,
+                calendarId.toLog(),
                 "eventCount" to entities.size.toString(),
             ),
         )

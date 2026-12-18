@@ -36,9 +36,11 @@ import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOut
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRule
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceUntil
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.WeekDayNum
 import com.infomaniak.multiplatform_core.timezones.timeZoneOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -220,6 +222,26 @@ class DotColorsByDayFoldTest {
             onExpansionTruncated = { _, outcome -> outcomes.add(outcome) },
         )
         assertEquals(listOf(ExpansionOutcome.StoppedBySharedPeriodBudget), outcomes)
+    }
+
+    @Test
+    fun filteredMinuteScanStopsPastWindowInsteadOfDrainingTheSharedBudget() = runTest {
+        val master = row(eventId = "event://filtered-minutes", calendarColor = red, startHour = 8, endHour = 9)
+            .copy(
+                dtEndEffective = LocalDateTime(2026, 6, 15, 8, 1),
+                rrule = RecurrenceRule(freq = Frequency.Minutely, byDay = listOf(WeekDayNum(dayOfWeek = DayOfWeek.MONDAY))),
+            )
+        val end = LocalDateTime(2026, 7, 27, 0, 0).toInstant(utc)
+        val outcomes = mutableListOf<ExpansionOutcome>()
+        val actual = listOf(master).foldToDailyDotColors(
+            rangeStart = dayStart.toInstant(utc),
+            rangeEnd = end,
+            timeZone = utc,
+            onExpansionTruncated = { _, outcome -> outcomes.add(outcome) },
+        )
+        assertEquals(master.referenceDailyDots(dayStart.toInstant(utc), end, utc), actual)
+        assertEquals(emptyList(), outcomes)
+        assertEquals(listOf(red), actual.sourceColorsOn(LocalDateTime(2026, 7, 20, 8, 0)))
     }
 
     @Test

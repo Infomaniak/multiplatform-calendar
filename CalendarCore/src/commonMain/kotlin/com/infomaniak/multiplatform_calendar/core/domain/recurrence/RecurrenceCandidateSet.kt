@@ -143,7 +143,7 @@ internal object RecurrenceCandidateSet {
         return times.sorted()
     }
 
-    private fun passesDateLimits(date: LocalDate, rule: RecurrenceRule): Boolean {
+    internal fun passesDateLimits(date: LocalDate, rule: RecurrenceRule): Boolean {
         if (rule.byMonth.isNotEmpty() && date.monthValue !in rule.byMonth) return false
         if (rule.byMonthDay.isNotEmpty() && !matchesMonthDay(date, rule.byMonthDay)) return false
         if (rule.byYearDay.isNotEmpty() && !matchesYearDay(date, rule.byYearDay)) return false

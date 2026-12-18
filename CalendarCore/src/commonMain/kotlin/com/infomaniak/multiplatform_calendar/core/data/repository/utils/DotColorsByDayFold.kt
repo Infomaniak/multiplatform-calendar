@@ -250,15 +250,21 @@ private suspend fun DotOrderByDay.recordRuleOccurrences(
 }
 
 /**
- * Prefer daily early termination only when a simple sub-daily rule is dense enough.
+ * Whether restarting the RFC walker once per day beats one streaming pass for [rule].
  *
- * A 6-hour interval was the largest measured fast path on the JVM benchmark;
- * 12/24/48-hour intervals were slower when restarting the walker on each day.
- * Explicit time selectors can expand or suppress candidates within each period,
- * so do not infer their density from FREQ/INTERVAL alone. Keep their established
- * daily path to avoid losing coverage to the single-pass scan cap.
+ * Daily restarts pay a per-day seek (fast-forward plus the master span) but can stop at the first
+ * instance of each day; a single pass pays no seek but walks every period between instances. For
+ * sub-daily rules the daily path only stays cheaper while instances remain dense, hence the
+ * conservative interval bound. Explicit time selectors can expand or suppress candidates within
+ * each period, so their density cannot be read from `FREQ`/`INTERVAL` alone; they keep the daily
+ * path, whose first-instance stop bounds the cost of the periods their filters empty out. Rules
+ * whose time filters leave only a few candidates per day can still exhaust the shared scan budget
+ * on long windows — skipping those empty periods one by one would need selector jumping, which is
+ * out of scope; the truncation is reported and dots degrade by missing days, never wrong colors.
  *
- * Classification is allocation-free and does not alter RFC recurrence semantics.
+ * The interval bound is a performance heuristic measured on the JVM; another platform may cross
+ * over at a different interval, and one shared threshold keeps every platform on the same code
+ * path. Classification is allocation-free and does not alter RFC recurrence semantics.
  */
 private fun RecurrenceRule.needsDailyPresenceScan(): Boolean {
     if (occurrenceCount != null) return false
@@ -266,9 +272,9 @@ private fun RecurrenceRule.needsDailyPresenceScan(): Boolean {
         return freq == Frequency.Secondly || freq == Frequency.Minutely || freq == Frequency.Hourly
     }
     return when (freq) {
-        Frequency.Secondly -> interval <= 21_600
-        Frequency.Minutely -> interval <= 360
-        Frequency.Hourly -> interval <= 6
+        Frequency.Secondly -> interval <= DAILY_SCAN_MAX_INTERVAL_HOURS * 3_600
+        Frequency.Minutely -> interval <= DAILY_SCAN_MAX_INTERVAL_HOURS * 60
+        Frequency.Hourly -> interval <= DAILY_SCAN_MAX_INTERVAL_HOURS
         else -> false
     }
 }
@@ -425,5 +431,9 @@ private fun DotOrderByDay.recordCoveredDays(
         day = day.plus(1, DateTimeUnit.DAY)
     }
 }
+
+// Largest sub-daily interval (in hours) that still benefits from restarting the walker per day;
+// see [needsDailyPresenceScan] for the rationale behind this measured threshold.
+private const val DAILY_SCAN_MAX_INTERVAL_HOURS = 6
 
 private val MIDNIGHT = LocalTime(0, 0)

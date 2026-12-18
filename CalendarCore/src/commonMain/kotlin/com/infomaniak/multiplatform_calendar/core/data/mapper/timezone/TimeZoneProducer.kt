@@ -17,6 +17,8 @@
  */
 package com.infomaniak.multiplatform_calendar.core.data.mapper.timezone
 
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.toLog
 import com.infomaniak.multiplatform_core.crashreport.CrashReport
 import com.infomaniak.multiplatform_core.crashreport.CrashReportLevel
 import com.infomaniak.multiplatform_core.timezones.timeZoneOf
@@ -52,7 +54,7 @@ internal fun resolveTimeZone(
         .recoverCatching {
             crashReport.capture(
                 message = "Unknown $propertyName TZID",
-                data = mapOf("tzid" to tzid, "eventUrl" to eventUrl),
+                data = mapOf("tzid" to tzid, EventId(eventUrl).toLog()),
                 level = CrashReportLevel.Warning,
             )
             TimeZone.UTC

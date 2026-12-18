@@ -28,3 +28,7 @@ public class ImportableEvent internal constructor(
     public val alreadyImported: Boolean,
     internal val icsData: String,
 ) : EventContent by content
+
+internal fun ImportableEvent.toLog(): Pair<String, String> = EVENT_UID_LOG_KEY to uid
+
+internal const val EVENT_UID_LOG_KEY = "eventUid"

@@ -29,3 +29,7 @@ import kotlin.jvm.JvmInline
 @Serializable
 @JvmInline
 public value class EventId(public val url: String)
+
+internal fun EventId.toLog(): Pair<String, String> = EVENT_URL_LOG_KEY to url
+
+private const val EVENT_URL_LOG_KEY = "eventUrl"

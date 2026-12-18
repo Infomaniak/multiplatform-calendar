@@ -657,7 +657,8 @@ class CalendarRepositoryTest : RobolectricTestsBase() {
         val storedIds = database.eventDao().observeEvents(calendarId).first().map { it.id.url }
         assertEquals(listOf(validBefore.url, validAfter.url).sorted(), storedIds.sorted())
         assertEquals(1, crashReport.exceptionCaptures.size)
-        assertTrue(crashReport.exceptionCaptures[0].message.contains(invalid.url))
+        assertEquals("Skip event", crashReport.exceptionCaptures[0].message)
+        assertEquals(invalid.url, crashReport.exceptionCaptures[0].data?.get("eventUrl"))
     }
 
     @Test
@@ -717,7 +718,8 @@ class CalendarRepositoryTest : RobolectricTestsBase() {
         assertNull(stored.rrule, "The invalid recurrence must be dropped, not the whole event")
 
         val captured = crashReport.captures.single()
-        assertTrue(captured.message.contains("Dropped RRULE"), "Expected a dropped-RRULE report but was '${captured.message}'")
+        assertEquals("Dropped RRULE", captured.message)
+        assertEquals(event.url, captured.data?.get("eventUrl"))
         assertEquals(RecurrenceRuleFailureReason.MissingFrequency.name, captured.data?.get("reason"))
     }
 

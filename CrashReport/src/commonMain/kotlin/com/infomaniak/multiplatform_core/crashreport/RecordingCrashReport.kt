@@ -20,7 +20,11 @@ package com.infomaniak.multiplatform_core.crashreport
 public class RecordingCrashReport : CrashReport {
 
     public data class Capture(val message: String, val data: Map<String, String>?, val level: CrashReportLevel?)
-    public data class ExceptionCapture(val message: String, val exception: Throwable)
+    public data class ExceptionCapture(
+        val message: String,
+        val exception: Throwable,
+        val data: Map<String, String>? = null,
+    )
 
     private val _captures = mutableListOf<Capture>()
     public val captures: List<Capture> get() = _captures
@@ -37,7 +41,7 @@ public class RecordingCrashReport : CrashReport {
     ): Unit = Unit
 
     override fun capture(message: String, exception: Throwable, data: Map<String, String>?) {
-        _exceptionCaptures += ExceptionCapture(message, exception)
+        _exceptionCaptures += ExceptionCapture(message, exception, data)
     }
 
     override fun capture(message: String, data: Map<String, String>?, level: CrashReportLevel?) {

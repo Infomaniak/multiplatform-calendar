@@ -17,13 +17,26 @@
  */
 package com.infomaniak.multiplatform_core.crashreport
 
-/** Reports [failure] and each of its suppressed failures according to the [FailureKind] returned by [kindOf]. */
-public fun CrashReport.reportFailure(failure: Throwable, message: String, kindOf: (Throwable) -> FailureKind) {
+/**
+ * Reports [failure] and each of its suppressed failures according to the [FailureKind] returned by [kindOf],
+ * with [data] as context.
+ */
+public fun CrashReport.reportFailure(
+    failure: Throwable,
+    message: String,
+    data: Map<String, String>? = null,
+    kindOf: (Throwable) -> FailureKind,
+) {
     (listOf(failure) + failure.suppressedExceptions).forEach {
         when (kindOf(it)) {
             FailureKind.Handled -> Unit
-            FailureKind.Network -> addBreadcrumb(message = message, category = "network", level = CrashReportLevel.Warning)
-            FailureKind.Unexpected -> capture(message, exception = it)
+            FailureKind.Network -> addBreadcrumb(
+                message = message,
+                category = "network",
+                level = CrashReportLevel.Warning,
+                data = data,
+            )
+            FailureKind.Unexpected -> capture(message, exception = it, data = data)
         }
     }
 }

@@ -74,3 +74,7 @@ public sealed class OccurrenceId {
 /** Kept out of the class so they stay implementation details of [OccurrenceId.Recurrence]. */
 private const val SEPARATOR = '#'
 private const val OCCURRENCE_PREFIX = "occurrence$SEPARATOR"
+
+internal fun OccurrenceId.toLog(): Pair<String, String> = OCCURRENCE_ID_LOG_KEY to value
+
+private const val OCCURRENCE_ID_LOG_KEY = "occurrenceId"

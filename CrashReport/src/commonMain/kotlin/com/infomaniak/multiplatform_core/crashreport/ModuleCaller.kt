@@ -64,7 +64,7 @@ public abstract class ModuleCaller<E>(
 
     @PublishedApi
     internal fun report(failure: Exception) {
-        crashReport.reportFailure(failure, errorMessage, ::kindOf)
+        crashReport.reportFailure(failure, errorMessage, kindOf = ::kindOf)
     }
 
     @PublishedApi

@@ -48,18 +48,21 @@ internal class SdkCaller(private val crashReport: CrashReport) {
      * Cancellation and existing [CalendarSdkException] instances are propagated unchanged.
      *
      * @param operation Description used in error reports.
+     * @param data Context of the operation, sent apart from [operation] and appended to the exception message.
      * @throws CalendarSdkException If the operation fails.
      */
     internal suspend inline operator fun <T> invoke(
         operation: String,
+        vararg data: Pair<String, String>,
         crossinline block: suspend () -> T,
     ): T {
         val errorMessage = "Failed to $operation"
         return runCatching {
             block()
         }.cancellable().getOrElse { throwable ->
-            throwable.logToSentryIfNeeded(errorMessage)
-            throw CalendarSdkException(errorMessage, cause = throwable)
+            val context = data.toMap()
+            throwable.logToSentryIfNeeded(errorMessage, context)
+            throw CalendarSdkException(errorMessage.withDetails(context), cause = throwable)
         }
     }
 
@@ -69,17 +72,28 @@ internal class SdkCaller(private val crashReport: CrashReport) {
      * Existing [CalendarSdkException] instances are propagated unchanged.
      *
      * @param operation Description used in error reports.
+     * @param data Context of the operation, sent apart from [operation].
      */
-    internal inline fun <T> flow(operation: String, block: () -> Flow<T>) = block().reportFlowFailures(operation)
+    internal inline fun <T> flow(
+        operation: String,
+        vararg data: Pair<String, String>,
+        block: () -> Flow<T>,
+    ) = block().reportFlowFailures(operation, data.toMap())
 
-    private fun <T> Flow<T>.reportFlowFailures(operation: String): Flow<T> = catch { throwable ->
-        // Flow errors are reported but intentionally not propagated to the SDK consumer.
-        throwable.logToSentryIfNeeded(errorMessage = "Flow failed to $operation")
+    private fun <T> Flow<T>.reportFlowFailures(operation: String, data: Map<String, String>): Flow<T> =
+        catch { throwable ->
+            // Flow errors are reported but intentionally not propagated to the SDK consumer.
+            throwable.logToSentryIfNeeded(errorMessage = "Flow failed to $operation", data)
+        }
+
+    private fun Throwable.logToSentryIfNeeded(errorMessage: String, data: Map<String, String>) {
+        if (this is CalendarSdkException) throw this
+        crashReport.reportFailure(this, errorMessage, data.ifEmpty { null }, ::kindOf)
     }
 
-    private fun Throwable.logToSentryIfNeeded(errorMessage: String) {
-        if (this is CalendarSdkException) throw this
-        crashReport.reportFailure(this, errorMessage, ::kindOf)
+    private fun String.withDetails(data: Map<String, String>): String {
+        if (data.isEmpty()) return this
+        return data.entries.joinToString(prefix = "$this (", postfix = ")") { (key, value) -> "$key=$value" }
     }
 
     private fun kindOf(failure: Throwable): FailureKind = when (failure) {

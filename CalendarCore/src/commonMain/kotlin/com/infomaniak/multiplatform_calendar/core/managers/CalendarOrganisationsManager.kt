@@ -22,6 +22,7 @@ import com.infomaniak.multiplatform_calendar.core.data.repository.CalendarReposi
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.di.Api
 import com.infomaniak.multiplatform_calendar.core.di.HttpClientFor
+import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.toLog
 import com.infomaniak.multiplatform_calendar.core.domain.model.exceptions.CalendarSdkException
 import com.infomaniak.multiplatform_calendar.core.managers.utils.SdkCaller
 import com.infomaniak.multiplatform_core.crashreport.CrashReport
@@ -49,7 +50,7 @@ public class CalendarOrganisationsManager internal constructor(
     /** The organisation [calendarId] belongs to, from the local organisations only. */
     @Throws(CalendarSdkException::class, CancellationException::class)
     public suspend fun getOrganisation(calendarId: CalendarId): Organisation? =
-        sdkCaller(operation = "get the organisation of calendar $calendarId") {
+        sdkCaller(operation = "get the organisation of calendar", calendarId.toLog()) {
             val calendar = calendarRepository.getCalendar(calendarId)
             calendar.organisationId?.let { organisationsManager.getOrganisation(calendar.accountId, it) }
         }

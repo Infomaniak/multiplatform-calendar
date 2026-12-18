@@ -42,6 +42,7 @@ import com.infomaniak.multiplatform_calendar.core.data.mapper.toOverrideEdit
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toRemoteEdit
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toRemoteRecurrenceId
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toSyncedUpsert
+import com.infomaniak.multiplatform_calendar.core.data.mapper.uidToLog
 import com.infomaniak.multiplatform_calendar.core.data.repository.EventRepository.Companion.EVENTS_FLOW_DEBOUNCE
 import com.infomaniak.multiplatform_calendar.core.data.repository.utils.foldToDailyDotColors
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
@@ -82,6 +83,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.rebasedOnto
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.IcalDateValue
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.RecurrenceKey
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.RecurrenceScope
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.toLog
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRule
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.resolveOccurrence
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.shiftedBy
@@ -291,16 +293,16 @@ internal class EventRepository(
 
     private fun logTruncatedExpansion(masterId: EventId, outcome: ExpansionOutcome) {
         crashReport.capture(
-            message = "Recurrence expansion hit a safety cap for event ${masterId.url}",
-            data = mapOf("masterId" to masterId.url, "outcome" to outcome.name),
+            message = "Recurrence expansion hit a safety cap",
+            data = mapOf(masterId.toLog(), "outcome" to outcome.name),
             level = CrashReportLevel.Warning,
         )
     }
 
     private fun logOrphanOverride(masterId: EventId, slot: RecurrenceKey) {
         crashReport.capture(
-            message = "Override outside the recurrence range for event ${masterId.url}",
-            data = mapOf("masterId" to masterId.url, "recurrenceKey" to slot.canonical),
+            message = "Override outside the recurrence range",
+            data = mapOf(masterId.toLog(), "recurrenceKey" to slot.canonical),
             level = CrashReportLevel.Warning,
         )
     }
@@ -777,7 +779,9 @@ internal class EventRepository(
             currentCoroutineContext().ensureActive()
             runCatching { prepareImport(event, alreadyImported = event.uid in existingUids) }
                 .cancellable()
-                .onFailure { crashReport.capture(message = "Skip imported event ${event.uid}", exception = it) }
+                .onFailure {
+                    crashReport.capture(message = "Skip imported event", exception = it, data = mapOf(event.uidToLog()))
+                }
                 .getOrNull()
         }
         val skippedCount = split.skippedDuplicateCount + split.unreadableCount + split.events.size - events.size
@@ -800,7 +804,13 @@ internal class EventRepository(
                 is RemoteImportedEvent.Created -> {
                     runCatching { persistWrite(credentials, calendarId, written = imported.event, ref = imported.ref) }
                         .cancellable()
-                        .onFailure { crashReport.capture(message = "Store imported event ${event.uid}", exception = it) }
+                        .onFailure {
+                            crashReport.capture(
+                                message = "Store imported event",
+                                exception = it,
+                                data = mapOf(event.toLog()),
+                            )
+                        }
                 }
             }
             calendarDao.ensureCalendarVisible(calendarId)

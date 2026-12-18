@@ -368,13 +368,14 @@ internal class EventRepository(
         return accountDao.getAccountIdByEventId(eventId) ?: error("Event $eventId not found")
     }
 
-    suspend fun createEvent(credentials: DavAccount, data: EventEditData) {
+    suspend fun createEvent(credentials: DavAccount, data: EventEditData): OccurrenceId {
         val now = Clock.System.now().toICalUtcDateTime()
         val built = caldavClient.buildEventIcs(data.toRemoteEdit(stamp = now, previous = null))
         val ref = caldavClient.createEvent(credentials, data.calendarId.url, built.icsData)
-        persistWrite(credentials, data.calendarId, written = built, ref = ref)
+        val eventId = persistWrite(credentials, data.calendarId, written = built, ref = ref)
         // Update the calendar visibility if the event is created in a hidden calendar.
         calendarDao.ensureCalendarVisible(data.calendarId)
+        return OccurrenceId.Master(eventId)
     }
 
     suspend fun updateEvent(
@@ -382,10 +383,10 @@ internal class EventRepository(
         destinationCredentials: DavAccount,
         eventId: EventId,
         data: EventEditData,
-    ) {
-        val initial = eventDao.getEventWithRawIcs(eventId) ?: return
+    ): EventId? {
+        val initial = eventDao.getEventWithRawIcs(eventId) ?: return null
         val before = initial.event.toEditData().copy(alarms = AlarmListEdit.Replace(initial.event.content.alarms.toDomain()))
-        retryResourceWrite(
+        return retryResourceWrite(
             credentials = sourceCredentials,
             initial = initial,
             retryAllowed = data.calendarId == initial.event.calendarId,
@@ -410,8 +411,8 @@ internal class EventRepository(
         entity: EventEntity,
         data: EventEditData,
         patched: RemoteDavEvent,
-    ) {
-        if (data.calendarId == entity.calendarId) {
+    ): EventId {
+        return if (data.calendarId == entity.calendarId) {
             val ref = updateEventRemote(sourceCredentials, eventId, entity.etag, patched.icsData)
             persistWrite(sourceCredentials, entity.calendarId, written = patched, ref = ref)
         } else {
@@ -557,13 +558,15 @@ internal class EventRepository(
         destinationCredentials: DavAccount,
         target: OccurrenceTarget,
         data: EventEditData,
-    ) {
-        when (target) {
+    ): OccurrenceId? {
+        val written = when (target) {
             is OccurrenceTarget.Recurring -> updateRecurringEvent(target, sourceCredentials, destinationCredentials, data)
             else -> updateEvent(sourceCredentials, destinationCredentials, target.occurrenceId.masterId, data)
+                ?.let(OccurrenceId::Master)
         }
 
         calendarDao.ensureCalendarVisible(data.calendarId)
+        return written
     }
 
     private suspend fun updateRecurringEvent(
@@ -571,12 +574,14 @@ internal class EventRepository(
         sourceCredentials: DavAccount,
         destinationCredentials: DavAccount,
         data: EventEditData,
-    ) {
+    ): OccurrenceId? {
         val occurrenceId = target.recurrenceId
-        when (target.scope) {
+        return when (target.scope) {
             RecurrenceScope.AllOccurrences -> updateSeriesFrom(sourceCredentials, destinationCredentials, occurrenceId, data)
+                ?.let(OccurrenceId::Master)
             RecurrenceScope.ThisOccurrence -> overrideOccurrence(sourceCredentials, occurrenceId, data)
             RecurrenceScope.ThisAndFollowing -> splitSeriesAt(sourceCredentials, destinationCredentials, occurrenceId, data)
+                ?.let(OccurrenceId::Master)
         }
     }
 
@@ -600,15 +605,15 @@ internal class EventRepository(
         destinationCredentials: DavAccount,
         occurrenceId: OccurrenceId.Recurrence,
         data: EventEditData,
-    ) {
+    ): EventId? {
         val masterId = occurrenceId.masterId
-        val snapshot = eventDao.getEventWithRawIcs(masterId) ?: return
+        val snapshot = eventDao.getEventWithRawIcs(masterId) ?: return null
         val (entity, sourceIcs, overrides) = snapshot
         val master = entity.toEditData().timing
         val zone = TimeZone.currentSystemDefault()
-        val pivotStart = occurrenceId.recurrenceKey.toLocalStart(master, defaultZone = zone) ?: return
+        val pivotStart = occurrenceId.recurrenceKey.toLocalStart(master, defaultZone = zone) ?: return null
         // A stale target: the instance was excluded since, so there is no longer anything to split there.
-        if (master.excludes(pivotStart)) return
+        if (master.excludes(pivotStart)) return null
         val split = master.splitAt(pivotStart, defaultZone = zone)
         // Nothing precedes the pivot, so there is no head to leave behind: the whole series is moving.
         if (split.head == null) return updateSeriesFrom(sourceCredentials, destinationCredentials, occurrenceId, data)
@@ -622,7 +627,7 @@ internal class EventRepository(
         // them to the master, see [statingAlarmsOf].
         val seedContent = pivotSeed?.content ?: entity.content
         val alarmOrigin = if (data.alarms is AlarmListEdit.Replace) seedContent.alarms else entity.content.alarms
-        createTail(
+        val tailId = createTail(
             destinationCredentials,
             tail = SeriesTail.of(master, pivotStart, edit = data.statingAlarmsOf(entity), split),
             carried = overrides.mapNotNull { it.carriedAfter(pivotStart, master) },
@@ -633,6 +638,7 @@ internal class EventRepository(
 
         // What the master keeps is exactly what a "delete this and following" would have left it.
         truncateSeriesFrom(sourceCredentials, occurrenceId, snapshot)
+        return tailId
     }
 
     /**
@@ -667,7 +673,7 @@ internal class EventRepository(
         source: SeriesSource,
         seedContent: EventContentEntity,
         alarmOrigin: List<AlarmEntity>,
-    ) {
+    ): EventId {
         val stamp = Clock.System.now().toICalUtcDateTime()
         val built = caldavClient.buildEventIcs(
             edit = tail.toRemoteEdit(stamp, seedContent, alarmOrigin),
@@ -678,7 +684,7 @@ internal class EventRepository(
         val calendarId = tail.data.calendarId
 
         val ref = caldavClient.createEvent(credentials, calendarUrl = calendarId.url, resource.icsData)
-        persistWrite(credentials, calendarId, written = resource, ref = ref)
+        return persistWrite(credentials, calendarId, written = resource, ref = ref)
     }
 
     /** The [carried] overrides the [tail] takes over, redefined instance by instance in [built]. */
@@ -847,13 +853,13 @@ internal class EventRepository(
         destinationCredentials: DavAccount,
         occurrenceId: OccurrenceId.Recurrence,
         data: EventEditData,
-    ) {
-        val initial = eventDao.getEventWithRawIcs(occurrenceId.masterId) ?: return
+    ): EventId? {
+        val initial = eventDao.getEventWithRawIcs(occurrenceId.masterId) ?: return null
         val originOverride = initial.overrides.firstOrNull { it.recurrenceKey == occurrenceId.recurrenceKey }
         val originAlarms = (originOverride?.content ?: initial.event.content).alarms
         val origin = occurrenceEditData(initial.event, occurrenceId, originOverride)
-            ?.copy(alarms = AlarmListEdit.Replace(originAlarms.toDomain())) ?: return
-        retryResourceWrite(
+            ?.copy(alarms = AlarmListEdit.Replace(originAlarms.toDomain())) ?: return null
+        return retryResourceWrite(
             credentials = sourceCredentials,
             initial = initial,
             retryAllowed = data.calendarId == initial.event.calendarId,
@@ -887,7 +893,7 @@ internal class EventRepository(
         requested: EventEditData,
         data: EventEditData,
         shownAlarms: List<AlarmEntity>,
-    ) {
+    ): EventId? {
         val masterId = occurrenceId.masterId
         val (entity, previousIcs, overrides) = snapshot
         val before = entity.toEditData()
@@ -896,7 +902,7 @@ internal class EventRepository(
         val shownOverride = overrides.firstOrNull { it.recurrenceKey == occurrenceId.recurrenceKey }
         val shownStart = shownOverride?.content?.timing?.dtStart
             ?: occurrenceId.recurrenceKey.toLocalStart(masterTiming, zone)
-            ?: return
+            ?: return null
 
         val after = data.copy(timing = data.timing.rebasedOnto(masterTiming, shownStart, defaultZone = zone))
         val masterBase = before.copy(timing = after.timing, calendarId = after.calendarId)
@@ -925,7 +931,7 @@ internal class EventRepository(
             )
         }
 
-        writePatchedEvent(sourceCredentials, destinationCredentials, masterId, entity, masterEdit, patched)
+        return writePatchedEvent(sourceCredentials, destinationCredentials, masterId, entity, masterEdit, patched)
     }
 
     /**
@@ -939,16 +945,16 @@ internal class EventRepository(
         credentials: DavAccount,
         occurrenceId: OccurrenceId.Recurrence,
         data: EventEditData,
-    ) {
-        val initial = eventDao.getEventWithRawIcs(occurrenceId.masterId) ?: return
+    ): OccurrenceId? {
+        val initial = eventDao.getEventWithRawIcs(occurrenceId.masterId) ?: return null
         require(data.calendarId == initial.event.calendarId) {
             "Cannot move a single occurrence to another calendar: its override lives in ${occurrenceId.masterId}"
         }
         val originOverride = initial.overrides.firstOrNull { it.recurrenceKey == occurrenceId.recurrenceKey }
         val originAlarms = (originOverride?.content ?: initial.event.content).alarms
         val origin = occurrenceEditData(initial.event, occurrenceId, originOverride)
-            ?.copy(alarms = AlarmListEdit.Replace(originAlarms.toDomain())) ?: return
-        retryResourceWrite(credentials, initial) { snapshot, conflict ->
+            ?.copy(alarms = AlarmListEdit.Replace(originAlarms.toDomain())) ?: return null
+        return retryResourceWrite(credentials, initial) { snapshot, conflict ->
             val existing = snapshot.overrides.firstOrNull { it.recurrenceKey == occurrenceId.recurrenceKey }
             val edit = if (conflict == null) data else {
                 if (!namesALiveOccurrence(occurrenceId, snapshot)) throw conflict
@@ -966,13 +972,13 @@ internal class EventRepository(
         existing: EventOverrideEntity?,
         data: EventEditData,
         originAlarms: List<AlarmEntity>,
-    ) {
+    ): OccurrenceId? {
         val masterId = occurrenceId.masterId
         val (entity, previousIcs) = snapshot
         val masterTiming = entity.toEditData().timing
         val recurrenceId = existing?.toRemoteRecurrenceId(masterTiming)
             ?: occurrenceId.recurrenceKey.toRemoteRecurrenceId(masterTiming)
-            ?: return
+            ?: return null
 
         val shown = existing?.content ?: entity.content
         val now = Clock.System.now().toICalUtcDateTime()
@@ -994,6 +1000,7 @@ internal class EventRepository(
         )
         val ref = updateEventRemote(credentials, masterId, entity.etag, patched.icsData)
         persistWrite(credentials, entity.calendarId, written = patched, ref = ref)
+        return occurrenceId
     }
 
     /**
@@ -1052,16 +1059,16 @@ internal class EventRepository(
      * resource is gone; a failed or ambiguous fetch retains the original conflict.
      * The second attempt is not caught, and multi-resource operations must not enter this helper.
      */
-    private suspend fun withPreconditionRetry(
+    private suspend fun <T> withPreconditionRetry(
         credentials: DavAccount,
         eventId: EventId,
         calendarId: CalendarId,
         missingIsSuccess: Boolean,
-        firstAttempt: suspend () -> Unit,
-        retry: suspend (RemoteDavEvent, CaldavHttpException) -> Unit,
-    ) {
+        firstAttempt: suspend () -> T,
+        retry: suspend (RemoteDavEvent, CaldavHttpException) -> T,
+    ): T {
         try {
-            firstAttempt()
+            return firstAttempt()
         } catch (conflict: CaldavHttpException) {
             if (conflict.statusCode != HttpStatusCode.PreconditionFailed.value) throw conflict
             val events = runCatching {
@@ -1078,22 +1085,22 @@ internal class EventRepository(
             }
             val remote = events.singleOrNull() ?: throw conflict
             if (remote.etag.isEmpty()) throw conflict
-            retry(remote, conflict)
+            return retry(remote, conflict)
         }
     }
 
     /** Rebuild and persist the operation from the same snapshot as its conditional PUT. */
-    private suspend fun retryResourceWrite(
+    private suspend fun <T> retryResourceWrite(
         credentials: DavAccount,
         initial: EventWithRawIcs,
         retryAllowed: Boolean = true,
         missingIsSuccess: Boolean = false,
-        write: suspend (EventWithRawIcs, CaldavHttpException?) -> Unit,
-    ) {
+        write: suspend (EventWithRawIcs, CaldavHttpException?) -> T,
+    ): T {
         if (!retryAllowed) return write(initial, null)
         val eventId = initial.event.id
         val calendarId = initial.event.calendarId
-        withPreconditionRetry(
+        return withPreconditionRetry(
             credentials = credentials,
             eventId = eventId,
             calendarId = calendarId,
@@ -1236,10 +1243,11 @@ internal class EventRepository(
         entity: EventEntity,
         data: EventEditData,
         patched: RemoteDavEvent,
-    ) {
+    ): EventId {
         val ref = caldavClient.createEvent(destinationCredentials, data.calendarId.url, patched.icsData)
-        persistWrite(destinationCredentials, data.calendarId, written = patched, ref = ref)
+        val eventId = persistWrite(destinationCredentials, data.calendarId, written = patched, ref = ref)
         deleteEventRemoteAndLocal(sourceCredentials, entity.id, entity.etag)
+        return eventId
     }
 
     /**
@@ -1252,13 +1260,14 @@ internal class EventRepository(
         calendarId: CalendarId,
         written: RemoteDavEvent,
         ref: RemoteDavEventRef,
-    ) {
+    ): EventId {
         val stored = if (ref.etag.isEmpty()) readStoredVersion(credentials, calendarId, ref.url) else null
         val upsert = with(crashReport) {
             stored?.toSyncedUpsert(ref = ref.copy(etag = stored.etag), calendarId = calendarId)
                 ?: written.toSyncedUpsert(ref = ref, calendarId = calendarId)
         }
         eventDao.upsertEventWithRawIcs(upsert)
+        return upsert.event.id
     }
 
     private suspend fun readStoredVersion(credentials: DavAccount, calendarId: CalendarId, eventUrl: String): RemoteDavEvent? {

@@ -365,8 +365,9 @@ public class CalendarManager internal constructor(
         localizedColorChoices(calendarRepository.getCalendar(calendarId).colors.sourceColor)
     }
 
+    /** The occurrence id of the created event. */
     @Throws(CancellationException::class, CalendarSdkException::class)
-    public suspend fun createEvent(data: EventEditData): Unit = withContext(Dispatchers.Default) {
+    public suspend fun createEvent(data: EventEditData): OccurrenceId = withContext(Dispatchers.Default) {
         sdkCaller(operation = "create event in calendar ${data.calendarId}") {
             val credentials = getCredentialsForCalendar(data.calendarId)
             eventRepository.createEvent(credentials, data)
@@ -376,9 +377,14 @@ public class CalendarManager internal constructor(
     /**
      * Apply [data] to what [target] designates, as offered by
      * [targetFor][com.infomaniak.multiplatform_calendar.core.domain.model.event.Event.targetFor].
+     *
+     * Returns the id of what was written, which may differ from [target]'s once moved to another calendar:
+     * the occurrence itself for [RecurrenceScope.ThisOccurrence], otherwise the whole resource (the new series
+     * for [RecurrenceScope.ThisAndFollowing]). `null` when [target]'s occurrence is no longer part of its stored
+     * series; throws when [target]'s event is no longer stored.
      */
     @Throws(CancellationException::class, CalendarSdkException::class)
-    public suspend fun updateEvent(target: OccurrenceTarget, data: EventEditData): Unit =
+    public suspend fun updateEvent(target: OccurrenceTarget, data: EventEditData): OccurrenceId? =
         withContext(Dispatchers.Default) {
             sdkCaller(operation = "update $target") {
                 val sourceAccountId = eventRepository.getAccountIdByEventId(target.occurrenceId.masterId)

@@ -32,18 +32,34 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.startWallCl
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome.Completed
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome.StoppedByConsecutiveEmptyPeriods
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome.StoppedByScannedInstanceCap
+import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome.StoppedBySharedPeriodBudget
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome.TruncatedByOccurrenceCap
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+
+/**
+ * Shared scan budget for consumers that restart the RFC walker on consecutive windows.
+ * One object per series, not per occurrence. The period budget also limits empty searches.
+ */
+internal class RecurrenceScanBudget(
+    var remainingInstances: Int,
+    var remainingPeriods: Int,
+)
 
 /**
  * Expands a parsed [RecurrenceRule] against its master [EventTiming] into concrete [Occurrence]s.
@@ -54,6 +70,10 @@ import kotlin.time.Instant
  * ordering, `COUNT`/`UNTIL`/window bounds and the safety caps.
  */
 internal object RecurrenceExpander {
+
+    // Bounds the candidate-date arithmetic used to reject empty periods: beyond roughly 285 years of
+    // stepped seconds the walk falls back to the period caps instead of projecting further dates.
+    private const val MAX_STEPPED_SECONDS = 9_000_000_000L
 
     /**
      * Append every instance of [rrule] whose *interval* overlaps `[inputStart, inputEnd[` to
@@ -97,8 +117,9 @@ internal object RecurrenceExpander {
     }
 
     /**
-     * Walks the instances of [rrule] in order and hands [onInstance] each one overlapping
-     * `[inputStart, inputEnd[`, stopping after [maxEmitted] of them.
+     * Walks RFC instances in order and invokes [onInstance] for each overlapping instance.
+     * [stopWhen] may return true after a callback to end successfully when a consumer needs
+     * only a presence answer. The default remains a complete scan bounded by [maxEmitted].
      *
      * Reading the set without materialising it goes through here and leaves [maxEmitted] alone: that cap
      * bounds what may be handed *back*, which has nothing to say to a caller only counting. Work stays
@@ -112,6 +133,8 @@ internal object RecurrenceExpander {
         defaultZone: TimeZone,
         limits: ExpansionLimits = ExpansionLimits(),
         maxEmitted: Int = Int.MAX_VALUE,
+        stopWhen: (() -> Boolean)? = null,
+        scanBudget: RecurrenceScanBudget? = null,
         onInstance: (startLocal: LocalDateTime, startInstant: Instant, endLocal: LocalDateTime) -> Unit,
     ): ExpansionOutcome {
         val masterTiming = MasterTiming.of(master, defaultZone)
@@ -121,10 +144,53 @@ internal object RecurrenceExpander {
         var generated = 0
         var scanned = 0
         var consecutiveEmptyPeriods = 0
+        val scanLimit = minOf(limits.maxScannedInstances, scanBudget?.remainingInstances ?: Int.MAX_VALUE)
         var periodIndex = fastForwardIndex(dtStart, masterTiming, rrule, inputStart)
+
+        // Date-level `BY*` limits (BYDAY, BYMONTHDAY, ...) can empty out every period of whole days.
+        // Cache the newest date known to pass them and the last date that could still hold an
+        // in-window candidate, so rejecting a later empty period stays O(1).
+        var newestPassingDate: LocalDate? = null
+        var windowLimitDate: LocalDate? = null
+        fun noLaterPeriodCanProduceCandidateBeforeWindowEnd(periodIndex: Int): Boolean {
+            if (rrule.occurrenceCount != null) return false
+            val stepSeconds = when (rrule.freq) {
+                Secondly -> rrule.interval.toLong()
+                Minutely -> rrule.interval.toLong() * 60
+                Hourly -> rrule.interval.toLong() * 3_600
+                else -> return false
+            }
+            if (stepSeconds <= 0 || stepSeconds > Long.MAX_VALUE / (periodIndex + 1L)) return false
+            val totalStepSeconds = stepSeconds * (periodIndex + 1L)
+            if (totalStepSeconds > MAX_STEPPED_SECONDS) return false
+            val zone = masterTiming.startZone
+            val limitDate = windowLimitDate ?: run {
+                var date = inputEnd.toLocalDateTime(zone).date
+                while (LocalDateTime(date, LocalTime(0, 0)).toInstant(zone) >= inputEnd) date = date.minus(1, DateTimeUnit.DAY)
+                windowLimitDate = date
+                date
+            }
+            val anchorDate = (dtStart.toInstant(zone) + totalStepSeconds.seconds).toLocalDateTime(zone).date
+            newestPassingDate?.let { if (it >= anchorDate) return false }
+            var date = anchorDate
+            while (date <= limitDate) {
+                if (RecurrenceCandidateSet.passesDateLimits(date, rrule)) {
+                    newestPassingDate = date
+                    return false
+                }
+                date = date.plus(1, DateTimeUnit.DAY)
+            }
+            return true
+        }
 
         while (true) {
             currentCoroutineContext().ensureActive()
+            // Every visited period — empty or not — draws from the shared budget, so restarting the
+            // walk on consecutive windows cannot multiply the cost of scanning empty periods.
+            if (scanBudget != null) {
+                if (scanBudget.remainingPeriods <= 0) return StoppedBySharedPeriodBudget
+                scanBudget.remainingPeriods--
+            }
 
             val candidates = candidateStarts(dtStart, masterTiming.startZone, rrule, periodIndex)
 
@@ -134,8 +200,9 @@ internal object RecurrenceExpander {
                 // Bound total work: the empty-period cap can't fire on dense series (every period yields
                 // a candidate), so a far-past COUNT rule would otherwise scan unboundedly (fast-forward
                 // is disabled for COUNT). See [ExpansionLimits.maxScannedInstances].
-                if (scanned >= limits.maxScannedInstances) return StoppedByScannedInstanceCap
+                if (scanned >= scanLimit) return StoppedByScannedInstanceCap
                 scanned++
+                if (scanBudget != null) scanBudget.remainingInstances--
 
                 // The resolved instant is monotonic (a spring-forward gap resolves forward), so a series
                 // whose every wall-clock is a DST gap still terminates on COUNT/UNTIL/window instead of
@@ -151,6 +218,9 @@ internal object RecurrenceExpander {
                 // A long instance straddling inputStart still overlaps the window.
                 if (occurrenceStartInstant < inputEnd && occurrenceEndInstant > inputStart) {
                     onInstance(occurrenceStartLocal, occurrenceStartInstant, occurrenceEndLocal)
+                    // stopWhen ends the walk successfully as soon as the consumer has what it asked
+                    // for (such as a presence answer), without reporting a safety-cap truncation.
+                    if (stopWhen?.invoke() == true) return Completed
                     generated++
                     if (generated >= maxEmitted) return TruncatedByOccurrenceCap
                 }
@@ -161,6 +231,10 @@ internal object RecurrenceExpander {
 
             consecutiveEmptyPeriods = if (countedInPeriod) 0 else consecutiveEmptyPeriods + 1
             if (consecutiveEmptyPeriods > limits.maxScannedPeriods) return StoppedByConsecutiveEmptyPeriods
+            // An empty period only delays the walk when some later period can still produce a
+            // candidate before the window ends; otherwise the walk is complete even though this
+            // period was empty.
+            if (!countedInPeriod && noLaterPeriodCanProduceCandidateBeforeWindowEnd(periodIndex)) return Completed
             periodIndex++
         }
     }

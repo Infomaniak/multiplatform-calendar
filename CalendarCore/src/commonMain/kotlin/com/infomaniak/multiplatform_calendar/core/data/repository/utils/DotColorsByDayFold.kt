@@ -25,13 +25,21 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventStatus
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventTiming
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.SeriesEndFilter
-import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.RecurrenceKey
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.buildOccurrenceAt
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.comparePerDayDisplayOrder
-import com.infomaniak.multiplatform_calendar.core.domain.model.event.expandRecurrenceOccurrencesInWindow
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.lastInclusiveDay
-import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.Occurrence
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.movedTo
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.RecurrenceKey
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.recurrenceKeyAt
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.startWallClock
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.toRecurrenceKey
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionLimits
 import com.infomaniak.multiplatform_calendar.core.domain.recurrence.ExpansionOutcome
+import com.infomaniak.multiplatform_calendar.core.domain.recurrence.MasterTiming
+import com.infomaniak.multiplatform_calendar.core.domain.recurrence.RecurrenceExpander
+import com.infomaniak.multiplatform_calendar.core.domain.recurrence.RecurrenceScanBudget
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.Frequency
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRule
 import com.infomaniak.multiplatform_core.timezones.timeZoneOf
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -40,6 +48,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.offsetIn
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -51,9 +60,8 @@ import kotlin.time.Instant
  *
  * Only days that actually own events are kept; each maps to the [DotColor] entries of that day, reduced per
  * calendar **and** per color (see [DotColor]). Non-recurring rows are handled as direct spans; recurring masters
- * are expanded into occurrences (same expander as planning) and then each occurrence span is folded by day.
- * This keeps RRULE parity with the planning day-slice flow while staying lightweight (projection rows only, no
- * full domain event graph).
+ * stream their RFC instances directly into the daily reduction, without an occurrence list.
+ * This keeps RRULE parity with planning while avoiding a full domain event graph.
  *
  * Overrides are substituted exactly as in the planning flow, and for the same reason: the two views must agree on
  * which day owns an instance. A slot carrying an override is skipped, and the override dots its own days — with
@@ -80,32 +88,32 @@ internal suspend fun List<EventDotColorInRange>.foldToDailyDotColors(
     }
 
     val dotOrderByDay: DotOrderByDay = LinkedHashMap()
-    val occurrences = ArrayList<Occurrence>() // Reused buffer for recurring expansion
     val visibleDays = fromDay..toDay
 
     for (row in this@foldToDailyDotColors) {
         currentCoroutineContext().ensureActive()
-
         val dotColor = DotColor.of(row.calendarId, row.eventColorArgb, row.calendarColorArgb)
         val timing = row.toTiming()
 
-        occurrences.clear()
-        val hasRecurringExpansion = timing.expandRecurrenceOccurrencesInWindow(
-            masterId = row.eventId,
-            rangeStart = rangeStart,
-            rangeEnd = rangeEnd,
-            timeZone = timeZone,
-            target = occurrences,
-            limits = limits,
-            onExpansionTruncated = onExpansionTruncated,
-        )
-        if (!hasRecurringExpansion) {
+        if (timing.recurrenceRule == null && timing.rDates.isEmpty()) {
             dotOrderByDay.recordPlainEvent(row, timing, dotColor, visibleDays, timeZone)
             continue
         }
 
-        val overriddenKeys = row.overrides.mapTo(HashSet()) { it.recurrenceKey.canonical }
-        dotOrderByDay.recordRuleOccurrences(row, occurrences, overriddenKeys, dotColor, visibleDays, timeZone)
+        // Only exception keys are materialized. The RRULE instance stream allocates no occurrence list.
+        val overriddenKeys = row.overrides.canonicalKeySet { it.recurrenceKey.canonical }
+        val excludedKeys = timing.exDates.canonicalKeySet { it.toRecurrenceKey(timing)?.canonical }
+
+        timing.recurrenceRule?.let { rule ->
+            dotOrderByDay.recordRuleOccurrences(
+                row, timing, rule, overriddenKeys, excludedKeys, dotColor,
+                visibleDays, rangeStart, rangeEnd, timeZone, limits, onExpansionTruncated,
+            )
+        }
+        dotOrderByDay.recordAdditionalOccurrences(
+            row, timing, overriddenKeys, excludedKeys, dotColor,
+            visibleDays, rangeStart, rangeEnd, timeZone,
+        )
         dotOrderByDay.recordOverriddenInstances(
             row = row,
             seriesEnd = SeriesEndFilter.of(timing, timeZone),
@@ -118,6 +126,16 @@ internal suspend fun List<EventDotColorInRange>.foldToDailyDotColors(
     }
 
     return dotOrderByDay.toDotColorsByDay()
+}
+
+private inline fun <T> List<T>.canonicalKeySet(keyOf: (T) -> String?): Set<String> {
+    if (isEmpty()) return emptySet()
+    val keys = HashSet<String>(size)
+    for (item in this) {
+        val key = keyOf(item)
+        if (key != null) keys.add(key)
+    }
+    return keys
 }
 
 private fun EventDotColorInRange.toTiming() = EventTiming(
@@ -151,29 +169,187 @@ private fun DotOrderByDay.recordPlainEvent(
     )
 }
 
-/**
- * Record the occurrences the rule generated, skipping every slot whose key is in [overriddenKeys]:
- * the override *is* that instance, and [recordOverriddenInstances] records it on its own days.
- */
+/** Stream RFC starts directly to day colors; no Occurrence or intermediate list is materialized. */
 private suspend fun DotOrderByDay.recordRuleOccurrences(
     row: EventDotColorInRange,
-    occurrences: List<Occurrence>,
+    timing: EventTiming,
+    rule: RecurrenceRule,
     overriddenKeys: Set<String>,
+    excludedKeys: Set<String>,
     dotColor: DotColor,
     visibleDays: ClosedRange<LocalDate>,
+    rangeStart: Instant,
+    rangeEnd: Instant,
+    timeZone: TimeZone,
+    limits: ExpansionLimits,
+    onExpansionTruncated: (EventId, ExpansionOutcome) -> Unit,
+) {
+    var notifiedTruncation = false
+    suspend fun scan(
+        start: Instant,
+        end: Instant,
+        days: ClosedRange<LocalDate>,
+        stopAtFirst: Boolean,
+        budget: RecurrenceScanBudget? = null,
+    ): Boolean {
+        var found = false
+        val outcome = RecurrenceExpander.forEachInstance(
+            master = timing,
+            rrule = rule,
+            inputStart = start,
+            inputEnd = end,
+            defaultZone = timeZone,
+            limits = limits,
+            // Streaming can consume any number of starts without growing a result buffer.
+            stopWhen = if (stopAtFirst) ({ found }) else null,
+            scanBudget = budget,
+        ) { startLocal, startInstant, endLocal ->
+            if (!stopAtFirst && !row.isAllDay) {
+                val displayStart = startInstant.toLocalDateTime(timeZone)
+                val existing = this[displayStart.date]?.get(dotColor)
+                if (existing != null && existing.displayStart < displayStart) {
+                    // This start cannot win its own day's earliest-slot reduction anymore; only the
+                    // later days of a multi-day instance can still gain a dot, so record those
+                    // without re-touching the start day or building an occurrence key for it.
+                    val bounds = timing.bounds.movedTo(startLocal, endLocal)
+                    val end = bounds.endIn(timeZone)
+                    if (minOf(end.lastInclusiveDay(notBefore = displayStart.date), days.endInclusive) > displayStart.date) {
+                        val key = timing.recurrenceKeyAt(startLocal, startInstant)
+                        if (key.canonical !in excludedKeys && key.canonical !in overriddenKeys) {
+                            recordCoveredDays(
+                                start = bounds.startIn(timeZone),
+                                end = end,
+                                visibleDays = displayStart.date.plus(1, DateTimeUnit.DAY)..days.endInclusive,
+                                dotColor = dotColor,
+                                isAllDay = row.isAllDay,
+                                occurrenceSortId = OccurrenceId.Recurrence(row.eventId, key).value,
+                            )
+                        }
+                    }
+                    return@forEachInstance
+                }
+            }
+            val key = timing.recurrenceKeyAt(startLocal, startInstant)
+            if (key.canonical !in excludedKeys && key.canonical !in overriddenKeys) {
+                val bounds = timing.bounds.movedTo(startLocal, endLocal)
+                recordCoveredDays(
+                    start = bounds.startIn(timeZone),
+                    end = bounds.endIn(timeZone),
+                    visibleDays = days,
+                    dotColor = dotColor,
+                    isAllDay = row.isAllDay,
+                    occurrenceSortId = OccurrenceId.Recurrence(row.eventId, key).value,
+                )
+                found = true
+            }
+        }
+        if (outcome != ExpansionOutcome.Completed && !notifiedTruncation) {
+            notifiedTruncation = true
+            onExpansionTruncated(row.eventId, outcome)
+        }
+        return outcome == ExpansionOutcome.Completed
+    }
+
+    if (!rule.needsDailyPresenceScan() || (!row.isAllDay && row.dtStart == row.dtEndEffective)) {
+        // Sparse sub-daily rules also benefit from one streaming pass. Restarting the RFC
+        // walker for every day costs more than processing their few real instances.
+        // COUNT must stay on one pass so it is counted from DTSTART.
+        // A zero-duration timed instance landing on an internal midnight starts at the
+        // previous per-day window's end and ends at the next one's start, so it fits no
+        // per-day window; those series keep the original range boundaries instead.
+        scan(rangeStart, rangeEnd, visibleDays, stopAtFirst = false)
+    } else {
+        // Bound the total candidate work for this master, not independently per day.
+        val budget = RecurrenceScanBudget(
+            remainingInstances = limits.maxScannedInstances,
+            remainingPeriods = limits.maxScannedPeriods,
+        )
+        var day = visibleDays.start
+        while (day <= visibleDays.endInclusive) {
+            currentCoroutineContext().ensureActive()
+            val dayStart = LocalDateTime(day, MIDNIGHT).toInstant(timeZone)
+            val nextDay = day.plus(1, DateTimeUnit.DAY)
+            val dayEnd = LocalDateTime(nextDay, MIDNIGHT).toInstant(timeZone)
+            val start = maxOf(rangeStart, dayStart)
+            val end = minOf(rangeEnd, dayEnd)
+            if (start < end) {
+                // A fall-back day repeats a wall-clock hour, so instants reach the screen out of
+                // chronological order and the first instance is not the earliest displayed start;
+                // keep scanning so the per-day reduction can pick the earliest displayed one.
+                val displaysMoveBackward = start.offsetIn(timeZone).totalSeconds > end.offsetIn(timeZone).totalSeconds
+                if (!scan(start, end, day..day, stopAtFirst = !displaysMoveBackward, budget = budget)) break
+            }
+            day = nextDay
+        }
+    }
+}
+
+/**
+ * Whether restarting the RFC walker once per day beats one streaming pass for [rule].
+ *
+ * Daily restarts pay a per-day seek (fast-forward plus the master span) but can stop at the first
+ * instance of each day; a single pass pays no seek but walks every period between instances. For
+ * sub-daily rules the daily path only stays cheaper while instances remain dense, hence the
+ * conservative interval bound. Explicit time selectors can expand or suppress candidates within
+ * each period, so their density cannot be read from `FREQ`/`INTERVAL` alone; they keep the daily
+ * path, whose first-instance stop bounds the cost of the periods their filters empty out. Rules
+ * whose time filters leave only a few candidates per day can still exhaust the shared scan budget
+ * on long windows — skipping those empty periods one by one would need selector jumping, which is
+ * out of scope; the truncation is reported and dots degrade by missing days, never wrong colors.
+ *
+ * The interval bound is a performance heuristic measured on the JVM; another platform may cross
+ * over at a different interval, and one shared threshold keeps every platform on the same code
+ * path. Classification is allocation-free and does not alter RFC recurrence semantics.
+ */
+private fun RecurrenceRule.needsDailyPresenceScan(): Boolean {
+    if (occurrenceCount != null) return false
+    if (byHour.isNotEmpty() || byMinute.isNotEmpty() || bySecond.isNotEmpty() || byOccurrencePosition.isNotEmpty()) {
+        return freq == Frequency.Secondly || freq == Frequency.Minutely || freq == Frequency.Hourly
+    }
+    return when (freq) {
+        Frequency.Secondly -> interval <= DAILY_SCAN_MAX_INTERVAL_HOURS * 3_600
+        Frequency.Minutely -> interval <= DAILY_SCAN_MAX_INTERVAL_HOURS * 60
+        Frequency.Hourly -> interval <= DAILY_SCAN_MAX_INTERVAL_HOURS
+        else -> false
+    }
+}
+
+/** RDATE and the DTSTART of an RDATE-only series are handled without an occurrence buffer. */
+private fun DotOrderByDay.recordAdditionalOccurrences(
+    row: EventDotColorInRange,
+    timing: EventTiming,
+    overriddenKeys: Set<String>,
+    excludedKeys: Set<String>,
+    dotColor: DotColor,
+    visibleDays: ClosedRange<LocalDate>,
+    rangeStart: Instant,
+    rangeEnd: Instant,
     timeZone: TimeZone,
 ) {
-    for (occurrence in occurrences) {
-        currentCoroutineContext().ensureActive()
-        if (occurrence.key.canonical in overriddenKeys) continue
+    if (timing.rDates.isEmpty()) return
+    val masterTiming = MasterTiming.of(timing, timeZone)
+
+    fun record(key: RecurrenceKey) {
+        if (key.canonical in excludedKeys || key.canonical in overriddenKeys) return
+        // Reuse the same RFC/date-resolution logic as the planning expander.
+        // One Occurrence is allocated per explicit RDATE, never per generated RRULE instance.
+        val occurrence = timing.buildOccurrenceAt(key, masterTiming, timeZone, rangeStart, rangeEnd) ?: return
         recordCoveredDays(
             start = occurrence.bounds.startIn(timeZone),
             end = occurrence.bounds.endIn(timeZone),
             visibleDays = visibleDays,
             dotColor = dotColor,
-            isAllDay = occurrence.isAllDay,
-            occurrenceSortId = OccurrenceId.Recurrence(row.eventId, occurrence.key).value,
+            isAllDay = row.isAllDay,
+            occurrenceSortId = OccurrenceId.Recurrence(row.eventId, key).value,
         )
+    }
+
+    if (timing.recurrenceRule == null) {
+        val start = timing.bounds.startWallClock
+        record(timing.recurrenceKeyAt(start, masterTiming.resolvedStartInstant(start)))
+    }
+    for (rDate in timing.rDates) {
+        rDate.toRecurrenceKey(timing)?.let(::record)
     }
 }
 
@@ -290,5 +466,9 @@ private fun DotOrderByDay.recordCoveredDays(
         day = day.plus(1, DateTimeUnit.DAY)
     }
 }
+
+// Largest sub-daily interval (in hours) that still benefits from restarting the walker per day;
+// see [needsDailyPresenceScan] for the rationale behind this measured threshold.
+private const val DAILY_SCAN_MAX_INTERVAL_HOURS = 6
 
 private val MIDNIGHT = LocalTime(0, 0)

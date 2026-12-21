@@ -67,7 +67,7 @@ internal fun EventContentEntity.toDomain(
     content = toContent(recurrenceRule = recurrenceRule, rDates = rDates, exDates = exDates),
     calendarSourceColor = CalendarSourceColor(calendar.colors.sourceColor),
     kind = kind,
-    canEdit = calendar.accessLevel.canWrite,
+    canEdit = calendar.accessLevel.canWrite && kind is EventKind.Standard,
 )
 
 private fun AbsenceEntity.toDomain() = EventKind.Absence(

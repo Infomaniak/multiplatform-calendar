@@ -84,6 +84,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.RecurrenceKey
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.RecurrenceScope
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.toLog
+import com.infomaniak.multiplatform_calendar.core.domain.model.exceptions.CalendarSdkException
 import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRule
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.resolveOccurrence
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.shiftedBy
@@ -394,6 +395,7 @@ internal class EventRepository(
             initial = initial,
             retryAllowed = data.calendarId == initial.event.calendarId,
         ) { snapshot, conflict ->
+            snapshot.requireNotAbsence()
             val (entity, previousIcs) = snapshot
             val edit = if (conflict == null) data else rebaseEdit(before, data, entity.toEditData())
             val now = Clock.System.now().toICalUtcDateTime()
@@ -632,6 +634,7 @@ internal class EventRepository(
     ): EventId? {
         val masterId = occurrenceId.masterId
         val snapshot = eventDao.getEventWithRawIcs(masterId) ?: return null
+        snapshot.requireNotAbsence()
         val (entity, sourceIcs, overrides) = snapshot
         val master = entity.toEditData().timing
         val zone = TimeZone.currentSystemDefault()
@@ -901,6 +904,7 @@ internal class EventRepository(
             initial = initial,
             retryAllowed = data.calendarId == initial.event.calendarId,
         ) { snapshot, conflict ->
+            snapshot.requireNotAbsence()
             val currentOverride = snapshot.overrides.firstOrNull { it.recurrenceKey == occurrenceId.recurrenceKey }
             val effective = if (conflict == null) data else {
                 if (!namesALiveOccurrence(occurrenceId, snapshot)) throw conflict
@@ -1003,6 +1007,7 @@ internal class EventRepository(
         val origin = occurrenceEditData(initial.event, occurrenceId, originOverride)
             ?.copy(alarms = AlarmListEdit.Replace(originAlarms.toDomain())) ?: return null
         return retryResourceWrite(credentials, initial) { snapshot, conflict ->
+            snapshot.requireNotAbsence()
             val existing = snapshot.overrides.firstOrNull { it.recurrenceKey == occurrenceId.recurrenceKey }
             val edit = if (conflict == null) data else {
                 if (!namesALiveOccurrence(occurrenceId, snapshot)) throw conflict
@@ -1136,6 +1141,10 @@ internal class EventRepository(
             if (remote.etag.isEmpty()) throw conflict
             return retry(remote, conflict)
         }
+    }
+
+    private fun EventWithRawIcs.requireNotAbsence() {
+        if (absence != null) throw CalendarSdkException("Cannot edit ${event.id}: scheduled absences are read-only")
     }
 
     /** Rebuild and persist the operation from the same snapshot as its conditional PUT. */

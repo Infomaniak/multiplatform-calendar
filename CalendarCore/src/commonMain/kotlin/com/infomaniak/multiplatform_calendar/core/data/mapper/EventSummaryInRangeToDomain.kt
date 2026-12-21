@@ -34,7 +34,7 @@ import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recur
 internal fun EventSummaryInRange.toDomain(): EventWithOverrides<EventSummary> {
     val calendarSourceColor = CalendarColors.from(calendarColorArgb).sourceColor
     val kind = absence?.let { EventSummaryKind.Absence(it.statusEmoji) } ?: EventSummaryKind.Standard
-    val canEdit = calendarAccessLevel.canWrite
+    val canEdit = calendarAccessLevel.canWrite && kind is EventSummaryKind.Standard
     return EventWithOverrides(
         master = content.toDomain(
             occurrenceId = OccurrenceId.Master(id),

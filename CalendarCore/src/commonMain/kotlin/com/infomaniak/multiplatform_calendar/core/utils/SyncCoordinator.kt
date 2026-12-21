@@ -17,6 +17,7 @@
  */
 package com.infomaniak.multiplatform_calendar.core.utils
 
+import com.infomaniak.multiplatform_calendar.core.domain.model.sync.SyncOutcome
 import com.infomaniak.multiplatform_calendar.core.extensions.SyncResult
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
@@ -30,10 +31,18 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
 
 /**
- * Coordinates synchronization requests to prevent concurrent executions
- * and conflate overlapping requests into a single additional pass.
+ * Coordinates synchronization requests to prevent concurrent executions.
+ *
+ * Supports two request strategies:
+ * - [runConflated]: Conflates overlapping requests into a single additional pass.
+ * - [runIfIdle]: Skips requests when a synchronization is already running.
+ *
+ * Regardless of the strategy, the caller holding the execution mutex
+ * processes pending requests, including those registered during synchronization.
  *
  * Uses the caller's coroutine context without managing its own scope.
+ * If the caller is cancelled, unfinished requests remain pending and can
+ * be processed by the next active caller acquiring the mutex.
  */
 @SingleIn(AppScope::class)
 @Inject
@@ -63,19 +72,55 @@ internal class SyncCoordinator {
         val _ = latestRequestId.incrementAndFetch()
 
         executionMutex.withLock {
-            while (true) {
-                currentCoroutineContext().ensureActive()
+            runPendingRequests(syncAction)
+        }
+    }
 
-                val batchId = latestRequestId.load().takeIf { it > lastCompletedRequestId } ?: break
-                val result = syncAction()
+    /**
+     * Runs synchronization only if no synchronization is currently running.
+     *
+     * If the execution mutex is already held, the request is skipped without
+     * scheduling an additional synchronization pass.
+     *
+     * Once the mutex is acquired, the caller processes all pending requests,
+     * including regular requests registered during synchronization.
+     *
+     * If the caller is cancelled, unfinished requests remain pending and
+     * can be processed by the next active caller acquiring the mutex.
+     */
+    @OptIn(ExperimentalAtomicApi::class)
+    suspend fun runIfIdle(syncAction: suspend () -> SyncResult): SyncOutcome {
+        currentCoroutineContext().ensureActive()
 
-                lastCompletedRequestId = batchId
+        if (!executionMutex.tryLock()) {
+            return SyncOutcome.SkippedAlreadyRunning
+        }
 
-                if (result == SyncResult.NeedsResync) {
-                    val _ = latestRequestId.compareAndSet(expectedValue = batchId, newValue = batchId + 1)
-                }
+        try {
+            currentCoroutineContext().ensureActive()
+
+            val _ = latestRequestId.incrementAndFetch()
+            runPendingRequests(syncAction)
+
+            return SyncOutcome.Completed
+        } finally {
+            executionMutex.unlock()
+        }
+    }
+
+    @OptIn(ExperimentalAtomicApi::class)
+    private suspend fun runPendingRequests(syncAction: suspend () -> SyncResult) {
+        while (true) {
+            currentCoroutineContext().ensureActive()
+
+            val batchId = latestRequestId.load().takeIf { it > lastCompletedRequestId } ?: break
+            val result = syncAction()
+
+            lastCompletedRequestId = batchId
+
+            if (result == SyncResult.NeedsResync) {
+                val _ = latestRequestId.compareAndSet(expectedValue = batchId, newValue = batchId + 1)
             }
         }
     }
 }
-

@@ -26,9 +26,10 @@ public enum class SyncPolicy {
     Conflate,
 
     /**
-     * Skips the request immediately when another synchronization is already running.
+     * Skips the request if synchronization is already running,
+     * without scheduling an additional pass.
      *
-     * Otherwise, synchronization executes normally.
+     * Otherwise, processes pending requests, potentially across multiple passes.
      */
     SkipIfRunning,
 }

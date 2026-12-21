@@ -38,6 +38,7 @@ public data class Event internal constructor(
     val accountId: AccountId,
     internal val content: EventContentData,
     internal val calendarSourceColor: CalendarSourceColor,
+    val kind: EventKind,
     val canEdit: Boolean,
     internal val recurrenceMasterBounds: EventBounds? = null, // `null` for master and standalone events
 ) : EventContent by content {

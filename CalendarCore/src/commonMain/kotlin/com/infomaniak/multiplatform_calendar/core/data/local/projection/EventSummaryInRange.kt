@@ -37,6 +37,7 @@ internal data class EventSummaryInRange(
     val rrule: RecurrenceRule?,
     val rDates: List<IcalDateValue>,
     val exDates: List<IcalDateValue>,
+    @Embedded(prefix = "absence_") val absence: AbsenceSummary?,
     @Relation(entity = EventOverrideEntity::class, parentColumns = ["id"], entityColumns = ["masterId"])
     val overrides: List<OverrideSummaryInRange> = emptyList(),
 )

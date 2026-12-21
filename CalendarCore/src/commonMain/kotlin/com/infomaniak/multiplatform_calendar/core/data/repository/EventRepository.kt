@@ -481,7 +481,7 @@ internal class EventRepository(
             eventDao.getEventWithCalendar(occurrenceId.masterId) ?: return false
         } else {
             val calendar = calendarDao.findById(snapshot.event.calendarId) ?: return false
-            EventWithCalendarEntity(event = snapshot.event, calendar = calendar, overrides = snapshot.overrides)
+            EventWithCalendarEntity(event = snapshot.event, calendar = calendar, overrides = snapshot.overrides, absence = snapshot.absence)
         }
         return relation.toDomainEventWithOverrides().resolveOccurrence(
             occurrenceId = occurrenceId,

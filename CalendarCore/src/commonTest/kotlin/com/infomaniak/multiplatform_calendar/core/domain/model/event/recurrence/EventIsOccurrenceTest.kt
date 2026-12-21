@@ -58,7 +58,7 @@ class EventIsOccurrenceTest {
 
     @Test
     fun plainEvent_isNotAnOccurrence() {
-        val event = eventEntity().toDomain(calendar)
+        val event = eventEntity().toDomain(calendar, absence = null)
 
         assertFalse(event.isOccurrence)
     }
@@ -67,27 +67,26 @@ class EventIsOccurrenceTest {
     fun master_isNotAnOccurrenceWhileItsOccurrencesAre() {
         // The same event answers differently depending on how it was read, and that is the point:
         // reading a series by id yields its master, reading a range yields its occurrences.
-        val master = eventEntity(rrule = RecurrenceRule(freq = Frequency.Daily)).toDomain(calendar)
+        val master = eventEntity(rrule = RecurrenceRule(freq = Frequency.Daily)).toDomain(calendar, absence = null)
 
         assertFalse(master.isOccurrence)
     }
 
     @Test
     fun overrideOfRDateOnlySeries_isOccurrence() {
-        val masterTiming = eventEntity(rDates = listOf(rDate)).toDomain(calendar).timing
-        val override = overrideEntity().toDomain(calendar, masterTiming = masterTiming)
+        val master = eventEntity(rDates = listOf(rDate)).toDomain(calendar, absence = null)
+        val override = overrideEntity().toDomain(calendar, master = master)
 
         assertTrue(override.isOccurrence)
-        assertEquals(masterTiming.rDates, override.timing.rDates)
+        assertEquals(master.timing.rDates, override.timing.rDates)
     }
 
     @Test
     fun override_isOccurrenceEvenWhenItCarriesMasterRecurrenceRule() {
         val rule = RecurrenceRule(freq = Frequency.Daily)
-        val masterTiming = eventEntity(rrule = rule).toDomain(calendar).timing
         val override = overrideEntity().toDomain(
             calendar = calendar,
-            masterTiming = masterTiming,
+            master = eventEntity(rrule = rule).toDomain(calendar, absence = null),
         )
 
         assertTrue(override.isOccurrence)
@@ -97,7 +96,7 @@ class EventIsOccurrenceTest {
     @Test
     fun expandedOccurrence_isOccurrence() = runTest {
         // An occurrence keeps the rule it was generated from, so only its identity tells it apart.
-        val master = eventEntity(rrule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3)).toDomain(calendar)
+        val master = eventEntity(rrule = RecurrenceRule(freq = Frequency.Daily, occurrenceCount = 3)).toDomain(calendar, absence = null)
 
         val occurrences = expand(master)
 
@@ -107,7 +106,7 @@ class EventIsOccurrenceTest {
 
     @Test
     fun rDateOccurrence_isOccurrence() = runTest {
-        val master = eventEntity(rDates = listOf(rDate)).toDomain(calendar)
+        val master = eventEntity(rDates = listOf(rDate)).toDomain(calendar, absence = null)
 
         val occurrences = expand(master)
 
@@ -122,15 +121,15 @@ class EventIsOccurrenceTest {
 
     @Test
     fun targetFor_picksTheScopedTargetOnAnOverride() {
-        val masterTiming = eventEntity(rrule = RecurrenceRule(freq = Frequency.Daily)).toDomain(calendar).timing
-        val override = overrideEntity().toDomain(calendar, masterTiming = masterTiming)
+        val master = eventEntity(rrule = RecurrenceRule(freq = Frequency.Daily)).toDomain(calendar, absence = null)
+        val override = overrideEntity().toDomain(calendar, master = master)
 
         assertTargetsEveryScope(override)
     }
 
     @Test
     fun targetFor_ignoresTheScopeOnAPlainEvent() {
-        val event = eventEntity().toDomain(calendar)
+        val event = eventEntity().toDomain(calendar, absence = null)
 
         RecurrenceScope.entries.forEach { scope ->
             assertEquals(OccurrenceTarget.Single(event.occurrenceId), event.targetFor(scope))
@@ -140,8 +139,8 @@ class EventIsOccurrenceTest {
     @Test
     fun targetFor_picksTheScopedTargetOnAReadOnlyCalendarToo() {
         val calendar = calendar.copy(accessLevel = CalendarAccessLevel.READ)
-        val masterTiming = eventEntity(rrule = RecurrenceRule(freq = Frequency.Daily)).toDomain(this.calendar).timing
-        val override = overrideEntity().toDomain(calendar, masterTiming = masterTiming)
+        val master = eventEntity(rrule = RecurrenceRule(freq = Frequency.Daily)).toDomain(this.calendar, absence = null)
+        val override = overrideEntity().toDomain(calendar, master = master)
 
         assertFalse(override.canEdit)
         assertTargetsEveryScope(override)

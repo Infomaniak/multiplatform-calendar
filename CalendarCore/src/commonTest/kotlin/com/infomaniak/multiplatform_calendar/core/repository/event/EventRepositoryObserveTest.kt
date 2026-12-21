@@ -17,6 +17,7 @@
  */
 package com.infomaniak.multiplatform_calendar.core.repository.event
 
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.AbsenceEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.AttendeeEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventContentEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventEntity
@@ -30,8 +31,10 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.Calendar
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.MultiDayGrouping
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Event
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventKind
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventStatus
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventSummary
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventSummaryKind
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Location
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.ParticipationStatus
@@ -211,6 +214,48 @@ internal class EventRepositoryObserveTest : EventRepositoryTestBase() {
         val days = slicesByDay.values.flatten().map { it.event.timing.bounds.startWallClock.date }
         assertEquals(4, days.size, "a cancelled override deletes its occurrence")
         assertTrue(LocalDateTime(2026, 6, 17, 0, 0).date !in days, "and it is the overridden day that disappears")
+    }
+
+    @Test
+    fun observeVisibleDaySlices_givesTheAbsenceOfTheMasterToEveryOccurrence() = runTest {
+        seedCalendar()
+        val master = dailyMasterEntity(EventId("event://absence"), CALENDAR_ID)
+        val override = overrideEntity(master.id, originalStart = LocalDateTime(2026, 6, 17, 10, 0))
+        eventDao().upsert(listOf(EventWithRawIcs(master, "", listOf(override), absenceOf(master.id))))
+
+        val slicesByDay = repository.observeVisibleDaySlices(
+            accountIds = setOf(ACCOUNT_ID),
+            start = LocalDateTime(2026, 6, 15, 0, 0).toInstant(TimeZone.UTC),
+            end = LocalDateTime(2026, 6, 22, 0, 0).toInstant(TimeZone.UTC),
+            timeZone = TimeZone.UTC,
+            multiDayGrouping = MultiDayGrouping.None,
+        ).first()
+
+        val kinds = slicesByDay.values.flatten().map { it.event.kind }
+        assertEquals(List(5) { EventSummaryKind.Absence(statusEmoji = "palm_tree") }, kinds)
+    }
+
+    @Test
+    fun observeOccurrence_givesTheAbsenceOfTheMasterToAnOverride() = runTest {
+        seedCalendar()
+        val master = dailyMasterEntity(EventId("event://absence-override"), CALENDAR_ID)
+        val slot = LocalDateTime(2026, 6, 17, 10, 0)
+        eventDao().upsert(
+            listOf(EventWithRawIcs(master, "", listOf(overrideEntity(master.id, originalStart = slot)), absenceOf(master.id))),
+        )
+
+        val observed = repository.observeOccurrence(occurrenceOf(master.id, slot), TimeZone.UTC).first()
+
+        assertEquals(
+            EventKind.Absence(
+                id = "absence-id",
+                statusEmoji = "palm_tree",
+                statusText = "On holiday",
+                autoReplyContent = null,
+                autoDeclineInvitation = false,
+            ),
+            observed?.kind,
+        )
     }
 
     @Test
@@ -822,4 +867,13 @@ internal class EventRepositoryObserveTest : EventRepositoryTestBase() {
             etag = "1",
         )
     }
+
+    private fun absenceOf(eventId: EventId) = AbsenceEntity(
+        eventId = eventId,
+        absenceId = "absence-id",
+        statusEmoji = "palm_tree",
+        statusText = "On holiday",
+        autoReplyContent = null,
+        autoDeclineInvitation = false,
+    )
 }

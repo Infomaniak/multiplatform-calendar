@@ -95,10 +95,12 @@ internal abstract class EventDao {
                event.meetRoomUrl, event.bookableUuid,
                event.dtStart, event.dtEnd, event.duration, event.dtEndEffective, event.startTimeZone,
                event.endTimeZone, event.dtStartInstantMs, event.dtEndInstantMs, event.isAllDay,
-               event.rrule, event.rDates, event.exDates
+               event.rrule, event.rDates, event.exDates,
+               absence.absenceId AS absence_id, absence.statusEmoji AS absence_statusEmoji
         FROM events event
         INNER JOIN calendars calendar ON event.calendarId = calendar.id
         INNER JOIN accounts account ON calendar.accountId = account.id
+        LEFT JOIN event_absences absence ON absence.eventId = event.id
         WHERE calendar.accountId IN(:accountIds)
           AND calendar.isVisible = 1
           AND (
@@ -143,10 +145,12 @@ internal abstract class EventDao {
                event.meetRoomUrl, event.bookableUuid,
                event.dtStart, event.dtEnd, event.duration, event.dtEndEffective, event.startTimeZone,
                event.endTimeZone, event.dtStartInstantMs, event.dtEndInstantMs, event.isAllDay,
-               event.rrule, event.rDates, event.exDates
+               event.rrule, event.rDates, event.exDates,
+               absence.absenceId AS absence_id, absence.statusEmoji AS absence_statusEmoji
         FROM events event
         INNER JOIN calendars calendar ON event.calendarId = calendar.id
         INNER JOIN accounts account ON calendar.accountId = account.id
+        LEFT JOIN event_absences absence ON absence.eventId = event.id
         WHERE calendar.accountId IN(:accountIds)
           AND calendar.isVisible = 1
           AND $REMINDERS_ENABLED

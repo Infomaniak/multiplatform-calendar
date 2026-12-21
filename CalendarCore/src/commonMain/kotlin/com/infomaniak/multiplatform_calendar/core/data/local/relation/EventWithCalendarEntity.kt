@@ -19,6 +19,7 @@ package com.infomaniak.multiplatform_calendar.core.data.local.relation
 
 import androidx.room3.Embedded
 import androidx.room3.Relation
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.AbsenceEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.CalendarEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventOverrideEntity
@@ -35,5 +36,7 @@ internal data class EventWithCalendarEntity(
     val calendar: CalendarEntity,
     @Relation(parentColumns = ["id"], entityColumns = ["masterId"])
     val overrides: List<EventOverrideEntity> = emptyList(),
+    @Relation(parentColumns = ["id"], entityColumns = ["eventId"])
+    val absence: AbsenceEntity?,
 )
 

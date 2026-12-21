@@ -606,6 +606,7 @@ class OccurrenceResolutionTest {
             ),
         ),
         calendarSourceColor = CalendarSourceColor(0xFF2196F3.toInt()),
+        kind = EventKind.Standard,
         canEdit = true,
     )
 
@@ -629,6 +630,7 @@ class OccurrenceResolutionTest {
             ),
         ),
         calendarSourceColor = CalendarSourceColor(0xFF2196F3.toInt()),
+        kind = EventKind.Standard,
         canEdit = true,
     )
 
@@ -646,6 +648,7 @@ class OccurrenceResolutionTest {
             ),
         ),
         calendarSourceColor = CalendarSourceColor(0xFF2196F3.toInt()),
+        kind = EventKind.Standard,
         canEdit = true,
     )
 
@@ -662,6 +665,7 @@ class OccurrenceResolutionTest {
             ),
         ),
         calendarSourceColor = CalendarSourceColor(0xFF2196F3.toInt()),
+        kind = EventKind.Standard,
         canEdit = true,
     )
 

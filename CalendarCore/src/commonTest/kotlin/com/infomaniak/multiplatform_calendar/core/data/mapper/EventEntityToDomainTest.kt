@@ -18,6 +18,7 @@
 package com.infomaniak.multiplatform_calendar.core.data.mapper
 
 import com.infomaniak.multiplatform_calendar.bookable_resources.domain.model.BookableResourceUuid
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.AbsenceEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.AttendeeEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventContentEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventEntity
@@ -28,6 +29,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.Calendar
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.AttendeeRole
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventKind
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventSourceColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Location
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.ParticipationStatus
@@ -54,7 +56,7 @@ class EventEntityToDomainTest {
 
     @Test
     fun blankDescriptionAndLocation_areNormalizedToNull() {
-        val event = eventEntity(description = "   ", location = "").toDomain(calendar)
+        val event = eventEntity(description = "   ", location = "").toDomain(calendar, absence = null)
 
         assertNull(event.description)
         assertNull(event.location)
@@ -62,7 +64,7 @@ class EventEntityToDomainTest {
 
     @Test
     fun nonBlankDescriptionAndLocation_arePreserved() {
-        val event = eventEntity(description = "Some notes", location = "Paris").toDomain(calendar)
+        val event = eventEntity(description = "Some notes", location = "Paris").toDomain(calendar, absence = null)
 
         assertEquals("Some notes", event.description)
         assertEquals(Location.Place("Paris"), event.location)
@@ -70,7 +72,7 @@ class EventEntityToDomainTest {
 
     @Test
     fun absentDescriptionAndLocation_stayNull() {
-        val event = eventEntity(description = null, location = null).toDomain(calendar)
+        val event = eventEntity(description = null, location = null).toDomain(calendar, absence = null)
 
         assertNull(event.description)
         assertNull(event.location)
@@ -78,42 +80,42 @@ class EventEntityToDomainTest {
 
     @Test
     fun meetRoomUrl_isExposedOnDomainEvent() {
-        val event = eventEntity(meetRoomUrl = "https://kmeet.infomaniak.com/room").toDomain(calendar)
+        val event = eventEntity(meetRoomUrl = "https://kmeet.infomaniak.com/room").toDomain(calendar, absence = null)
 
         assertEquals("https://kmeet.infomaniak.com/room", event.meetRoomUrl)
     }
 
     @Test
     fun blankMeetRoomUrl_isNormalizedToNull() {
-        val event = eventEntity(meetRoomUrl = "   ").toDomain(calendar)
+        val event = eventEntity(meetRoomUrl = "   ").toDomain(calendar, absence = null)
 
         assertNull(event.meetRoomUrl)
     }
 
     @Test
     fun bookableUuid_takesPrecedenceOverTheLocationText() {
-        val event = eventEntity(location = "Paris", bookableUuid = "bookable-id").toDomain(calendar)
+        val event = eventEntity(location = "Paris", bookableUuid = "bookable-id").toDomain(calendar, absence = null)
 
         assertEquals(Location.BookableRoom(BookableResourceUuid("bookable-id"), resource = null), event.location)
     }
 
     @Test
     fun blankBookableUuid_fallsBackToTheLocationText() {
-        val event = eventEntity(location = "Paris", bookableUuid = "   ").toDomain(calendar)
+        val event = eventEntity(location = "Paris", bookableUuid = "   ").toDomain(calendar, absence = null)
 
         assertEquals(Location.Place("Paris"), event.location)
     }
 
     @Test
     fun blankCategoryEntries_areDropped() {
-        val event = eventEntity(categories = listOf("work", "  ", "", "personal")).toDomain(calendar)
+        val event = eventEntity(categories = listOf("work", "  ", "", "personal")).toDomain(calendar, absence = null)
 
         assertEquals(listOf("work", "personal"), event.categories)
     }
 
     @Test
     fun categoriesLeftEmptyAfterFiltering_becomeEmptyList() {
-        val event = eventEntity(categories = listOf("  ", "")).toDomain(calendar)
+        val event = eventEntity(categories = listOf("  ", "")).toDomain(calendar, absence = null)
 
         assertEquals(emptyList(), event.categories)
     }
@@ -122,7 +124,7 @@ class EventEntityToDomainTest {
 
     @Test
     fun eventWithoutColorArgb_inheritsCalendarColors() {
-        val event = eventEntity(colorArgb = null).toDomain(calendar)
+        val event = eventEntity(colorArgb = null).toDomain(calendar, absence = null)
         assertEquals(calendar.colors.sourceColor, event.colors.sourceColor)
     }
 
@@ -130,7 +132,7 @@ class EventEntityToDomainTest {
     fun eventWithColorArgb_exposesItAsEventSourceColor() {
         val eventColor = 0xFFE53935.toInt()
 
-        val event = eventEntity(colorArgb = eventColor).toDomain(calendar)
+        val event = eventEntity(colorArgb = eventColor).toDomain(calendar, absence = null)
 
         assertEquals(eventColor, event.colors.sourceColor)
     }
@@ -138,7 +140,7 @@ class EventEntityToDomainTest {
     @Test
     fun eventWithChangedContentColor_exposesTheNewColor() {
         val eventColor = 0xFFE53935.toInt()
-        val event = eventEntity(colorArgb = null).toDomain(calendar)
+        val event = eventEntity(colorArgb = null).toDomain(calendar, absence = null)
 
         val recolored = event.copy(content = event.content.copy(color = EventSourceColor(eventColor)))
 
@@ -150,8 +152,8 @@ class EventEntityToDomainTest {
     fun eventsSharingColorArgb_reuseSameCachedColorContrast() {
         val shared = 0xFF1E88E5.toInt()
 
-        val a = eventEntity(id = "a", colorArgb = shared).toDomain(calendar)
-        val b = eventEntity(id = "b", colorArgb = shared).toDomain(calendar)
+        val a = eventEntity(id = "a", colorArgb = shared).toDomain(calendar, absence = null)
+        val b = eventEntity(id = "b", colorArgb = shared).toDomain(calendar, absence = null)
 
         assertSame(a.colors.onContainerColor, b.colors.onContainerColor)
         assertSame(a.colors.onContainerVariantColor, b.colors.onContainerVariantColor)
@@ -159,8 +161,8 @@ class EventEntityToDomainTest {
 
     @Test
     fun eventsWithDistinctColorArgb_doNotReuseCachedColorContrast() {
-        val a = eventEntity(id = "a", colorArgb = 0xFF1E88E5.toInt()).toDomain(calendar)
-        val b = eventEntity(id = "b", colorArgb = 0xFFE53935.toInt()).toDomain(calendar)
+        val a = eventEntity(id = "a", colorArgb = 0xFF1E88E5.toInt()).toDomain(calendar, absence = null)
+        val b = eventEntity(id = "b", colorArgb = 0xFFE53935.toInt()).toDomain(calendar, absence = null)
 
         assertNotSame(a.colors.onContainerColor, b.colors.onContainerColor)
         assertNotSame(a.colors.onContainerVariantColor, b.colors.onContainerVariantColor)
@@ -172,7 +174,7 @@ class EventEntityToDomainTest {
     fun organizerEntity_isMappedToDomainOrganizer() {
         val event = eventEntity(
             organizer = OrganizerEntity(email = "boss@example.com", displayName = "Boss"),
-        ).toDomain(calendar)
+        ).toDomain(calendar, absence = null)
 
         val organizer = event.organizer
         assertNotNull(organizer)
@@ -182,7 +184,7 @@ class EventEntityToDomainTest {
 
     @Test
     fun absentOrganizer_isNull() {
-        val event = eventEntity(organizer = null).toDomain(calendar)
+        val event = eventEntity(organizer = null).toDomain(calendar, absence = null)
 
         assertNull(event.organizer)
     }
@@ -192,7 +194,7 @@ class EventEntityToDomainTest {
         val event = eventEntity(
             organizer = OrganizerEntity(email = "boss@example.com", displayName = "Boss"),
             attendees = emptyList(),
-        ).toDomain(calendar)
+        ).toDomain(calendar, absence = null)
 
         assertEquals("boss@example.com", event.organizer?.email)
         assertEquals(emptyList(), event.attendees)
@@ -210,7 +212,7 @@ class EventEntityToDomainTest {
                     role = AttendeeRole.Chair,
                 ),
             ),
-        ).toDomain(calendar)
+        ).toDomain(calendar, absence = null)
 
         assertEquals("boss@example.com", event.organizer?.email)
         assertEquals(1, event.attendees.size)
@@ -229,7 +231,7 @@ class EventEntityToDomainTest {
                     role = AttendeeRole.Requested,
                 ),
             ),
-        ).toDomain(calendar)
+        ).toDomain(calendar, absence = null)
 
         assertFalse(event.attendees.single().isOrganizer)
     }
@@ -245,9 +247,39 @@ class EventEntityToDomainTest {
     )
 
     @Test
+    fun absence_isMappedIntoTheKind() {
+        val absence = AbsenceEntity(
+            eventId = EventId("event-1"),
+            absenceId = "absence-id",
+            statusEmoji = "palm_tree",
+            statusText = "On holiday",
+            autoReplyContent = "Back on Monday",
+            autoDeclineInvitation = true,
+        )
+
+        val event = eventEntity().toDomain(calendar, absence)
+
+        assertEquals(
+            EventKind.Absence(
+                id = "absence-id",
+                statusEmoji = "palm_tree",
+                statusText = "On holiday",
+                autoReplyContent = "Back on Monday",
+                autoDeclineInvitation = true,
+            ),
+            event.kind,
+        )
+    }
+
+    @Test
+    fun eventWithoutAbsence_isStandard() {
+        assertEquals(EventKind.Standard, eventEntity().toDomain(calendar, absence = null).kind)
+    }
+
+    @Test
     fun recurrenceRule_isMappedIntoTiming() {
         val rule = RecurrenceRule(freq = Frequency.Daily)
-        val event = eventEntity(rrule = rule).toDomain(calendar)
+        val event = eventEntity(rrule = rule).toDomain(calendar, absence = null)
 
         assertEquals(rule, event.timing.recurrenceRule)
     }

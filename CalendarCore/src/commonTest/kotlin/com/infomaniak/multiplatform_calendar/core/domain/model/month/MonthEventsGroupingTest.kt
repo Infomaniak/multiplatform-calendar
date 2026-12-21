@@ -23,6 +23,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.MultiDayGro
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Event
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventContentData
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventKind
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventTiming
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.allDayTiming
@@ -186,6 +187,7 @@ class MonthEventsGroupingTest {
             timing = timing,
         ),
         calendarSourceColor = CalendarSourceColor(0xFF2196F3.toInt()),
+        kind = EventKind.Standard,
         canEdit = true,
     )
 

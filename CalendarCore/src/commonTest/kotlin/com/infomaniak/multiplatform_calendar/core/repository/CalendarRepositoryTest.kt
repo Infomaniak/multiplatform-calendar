@@ -81,7 +81,7 @@ class CalendarRepositoryTest : RobolectricTestsBase() {
     @BeforeTest
     fun setUp() {
         val databaseConfig = DatabaseProviderFactory.createTestDatabaseConfig()
-        database = databaseConfig.getCalendarDatabase(driver = DatabaseProviderFactory.driver(), inMemory = true)
+        database = databaseConfig.getCalendarDatabase(driver = DatabaseProviderFactory.driver(), inMemory = true) { null }
     }
 
     @AfterTest

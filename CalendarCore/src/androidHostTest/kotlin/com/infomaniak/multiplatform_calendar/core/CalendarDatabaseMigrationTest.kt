@@ -23,9 +23,12 @@ import androidx.sqlite.execSQL
 import androidx.test.platform.app.InstrumentationRegistry
 import com.infomaniak.multiplatform_calendar.core.data.local.CALENDAR_DATABASE_VERSION
 import com.infomaniak.multiplatform_calendar.core.data.local.CalendarDatabase
+import com.infomaniak.multiplatform_calendar.core.data.local.migration.BackfillAbsencesMigrationSpec
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteScheduledAbsence
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CalendarDatabaseMigrationTest : RobolectricTestsBase() {
@@ -40,12 +43,7 @@ class CalendarDatabaseMigrationTest : RobolectricTestsBase() {
             context.deleteDatabase(databaseName)
 
             try {
-                val helper = MigrationTestHelper(
-                    instrumentation = instrumentation,
-                    file = context.getDatabasePath(databaseName),
-                    driver = AndroidSQLiteDriver(),
-                    databaseClass = CalendarDatabase::class,
-                )
+                val helper = migrationTestHelper(databaseName)
 
                 helper.createDatabase(fromVersion).close()
                 helper.runMigrationsAndValidate(CALENDAR_DATABASE_VERSION).close()
@@ -61,12 +59,7 @@ class CalendarDatabaseMigrationTest : RobolectricTestsBase() {
         context.deleteDatabase(databaseName)
 
         try {
-            val helper = MigrationTestHelper(
-                instrumentation = instrumentation,
-                file = context.getDatabasePath(databaseName),
-                driver = AndroidSQLiteDriver(),
-                databaseClass = CalendarDatabase::class,
-            )
+            val helper = migrationTestHelper(databaseName)
 
             helper.createDatabase(3).use {
                 it.execSQL("INSERT INTO contactAccounts (id, etag) VALUES (42, 'etag')")
@@ -97,12 +90,7 @@ class CalendarDatabaseMigrationTest : RobolectricTestsBase() {
         context.deleteDatabase(databaseName)
 
         try {
-            val helper = MigrationTestHelper(
-                instrumentation = instrumentation,
-                file = context.getDatabasePath(databaseName),
-                driver = AndroidSQLiteDriver(),
-                databaseClass = CalendarDatabase::class,
-            )
+            val helper = migrationTestHelper(databaseName)
 
             helper.createDatabase(5).use { it.execSQL("INSERT INTO accounts (id, emails) VALUES (42, '[]')") }
             helper.runMigrationsAndValidate(6).use { connection ->
@@ -122,12 +110,7 @@ class CalendarDatabaseMigrationTest : RobolectricTestsBase() {
         context.deleteDatabase(databaseName)
 
         try {
-            val helper = MigrationTestHelper(
-                instrumentation = instrumentation,
-                file = context.getDatabasePath(databaseName),
-                driver = AndroidSQLiteDriver(),
-                databaseClass = CalendarDatabase::class,
-            )
+            val helper = migrationTestHelper(databaseName)
 
             helper.createDatabase(6).use {
                 it.execSQL("INSERT INTO accounts (id, emails) VALUES (1, '')")
@@ -174,4 +157,80 @@ class CalendarDatabaseMigrationTest : RobolectricTestsBase() {
             context.deleteDatabase(databaseName)
         }
     }
+
+    @Test
+    fun fillsTheAbsencesFromTheRawIcsOfTheirEventsFromVersion8() = runTest {
+        val databaseName = "absences-from-8.db"
+        context.deleteDatabase(databaseName)
+        val absence = RemoteScheduledAbsence(
+            id = "absence-id",
+            statusEmoji = "palm_tree",
+            statusText = null,
+            autoReplyContent = "Back on Monday",
+            autoDeclineInvitation = true,
+        )
+        val absenceIcs = "BEGIN:VEVENT\r\nX-INFOMANIAK-SCHEDULED-ABSENCE:absence-id\r\nEND:VEVENT\r\n"
+        val foldedAbsenceIcs = "BEGIN:VEVENT\r\nX-INFOMANIAK-SCHEDULED-\r\n ABSENCE:absence-id\r\nEND:VEVENT\r\n"
+        val parsedIcs = mutableListOf<String>()
+
+        try {
+            val helper = migrationTestHelper(databaseName) { icsData ->
+                parsedIcs += icsData
+                absence.takeIf { icsData == absenceIcs || icsData == foldedAbsenceIcs }
+            }
+
+            helper.createDatabase(8).use {
+                it.execSQL("INSERT INTO accounts (id, emails, isVisible) VALUES (1, '', 1)")
+                it.execSQL(
+                    "INSERT INTO calendars (id, accountId, displayName, isVisible, accessLevel, calendarType, " +
+                        "isDefaultCalendar) VALUES ('calendar', 1, 'Calendar', 1, 'Owner', 'Personal', 0)",
+                )
+                for (eventId in listOf("absence", "folded", "event")) {
+                    it.execSQL(
+                        "INSERT INTO events (id, calendarId, uid, rDates, exDates, hasRecurrence, etag, isSynced, " +
+                            "summary, classification, attendees, alarms, attachments, dtStart, dtEndEffective, isAllDay) " +
+                            "VALUES ('$eventId', 'calendar', '$eventId', '[]', '[]', 0, 'etag', 1, 'Summary', " +
+                            "'Public', '[]', '[]', '[]', '2026-01-01T10:00', '2026-01-01T11:00', 0)",
+                    )
+                }
+                it.execSQL("INSERT INTO event_raw_ics (eventId, rawIcs) VALUES ('absence', '$absenceIcs')")
+                it.execSQL("INSERT INTO event_raw_ics (eventId, rawIcs) VALUES ('folded', '$foldedAbsenceIcs')")
+                it.execSQL(
+                    "INSERT INTO event_raw_ics (eventId, rawIcs) VALUES ('event', 'BEGIN:VEVENT\r\nEND:VEVENT\r\n')",
+                )
+            }
+            helper.runMigrationsAndValidate(9).use { connection ->
+                connection.prepare(
+                    "SELECT eventId, absenceId, statusEmoji, statusText, autoReplyContent, autoDeclineInvitation " +
+                        "FROM event_absences ORDER BY eventId",
+                ).use { statement ->
+                    for (eventId in listOf("absence", "folded")) {
+                        assertTrue(statement.step())
+                        assertEquals(eventId, statement.getText(0))
+                        assertEquals("absence-id", statement.getText(1))
+                        assertEquals("palm_tree", statement.getText(2))
+                        assertTrue(statement.isNull(3))
+                        assertEquals("Back on Monday", statement.getText(4))
+                        assertTrue(statement.getBoolean(5))
+                    }
+                    assertFalse(statement.step())
+                }
+            }
+            assertEquals(setOf(absenceIcs, foldedAbsenceIcs), parsedIcs.toSet())
+            assertEquals(2, parsedIcs.size)
+        } finally {
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    private fun migrationTestHelper(
+        databaseName: String,
+        parseScheduledAbsence: (icsData: String) -> RemoteScheduledAbsence? = { null },
+    ) = MigrationTestHelper(
+        instrumentation = instrumentation,
+        file = context.getDatabasePath(databaseName),
+        driver = AndroidSQLiteDriver(),
+        databaseClass = CalendarDatabase::class,
+        autoMigrationSpecs = listOf(BackfillAbsencesMigrationSpec(parseScheduledAbsence)),
+    )
 }

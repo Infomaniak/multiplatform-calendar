@@ -27,6 +27,7 @@ import com.infomaniak.multiplatform_calendar.core.data.local.dao.EventDao.Compan
 import com.infomaniak.multiplatform_calendar.core.data.local.dao.EventDao.Companion.OVERRIDE_FLOATING
 import com.infomaniak.multiplatform_calendar.core.data.local.dao.EventDao.Companion.RECURRING_ANCHORED
 import com.infomaniak.multiplatform_calendar.core.data.local.dao.EventDao.Companion.RECURRING_FLOATING
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.AbsenceEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.AlarmBoundsEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventOverrideEntity
@@ -223,6 +224,8 @@ internal abstract class EventDao {
         upsertEvents(batch.events)
         upsertRawIcs(batch.rawIcs)
         upsertOverrides(batch.overrides)
+        deleteAbsencesOf(batch.eventIdsWithoutAbsence)
+        upsertAbsences(batch.absences)
         // Overrides have no ETag of their own, so a server-side removal leaves no tombstone: the
         // incoming list is authoritative for its master, and whatever is missing from it is stale.
         val incomingKeys = batch.overrides.groupBy(EventOverrideEntity::masterId)
@@ -267,6 +270,15 @@ internal abstract class EventDao {
     @Upsert
     protected abstract suspend fun upsertOverrides(overrides: List<EventOverrideEntity>)
 
+    @Upsert
+    protected abstract suspend fun upsertAbsences(absences: List<AbsenceEntity>)
+
+    @Query("DELETE FROM event_absences WHERE eventId IN (:eventIds)")
+    protected abstract suspend fun deleteAbsencesOf(eventIds: List<EventId>)
+
+    @Query("SELECT * FROM event_absences WHERE eventId = :eventId LIMIT 1")
+    abstract suspend fun getAbsenceOf(eventId: EventId): AbsenceEntity?
+
     @Query("DELETE FROM event_overrides WHERE masterId = :masterId AND recurrenceKey NOT IN (:keptKeys)")
     protected abstract suspend fun deleteStaleOverridesOf(masterId: EventId, keptKeys: List<RecurrenceKey>)
 
@@ -309,14 +321,14 @@ internal abstract class EventDao {
     abstract suspend fun getRawIcs(eventId: EventId): String?
 
     /**
-     * Reads the event, raw ICS and overrides in a single transaction so every write uses the ETag
+     * Reads the event, raw ICS, overrides and absence in a single transaction so every write uses the ETag
      * and recurrence state belonging to the ICS it patches, even if sync commits meanwhile.
      */
     @Transaction
     open suspend fun getEventWithRawIcs(eventId: EventId): EventWithRawIcs? {
         val event = getEvent(eventId) ?: return null
         val rawIcs = getRawIcs(eventId) ?: return null
-        return EventWithRawIcs(event, rawIcs, getOverridesOf(eventId))
+        return EventWithRawIcs(event, rawIcs, getOverridesOf(eventId), getAbsenceOf(eventId))
     }
 
     @Transaction

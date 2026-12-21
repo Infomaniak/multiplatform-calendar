@@ -18,6 +18,7 @@
 package com.infomaniak.multiplatform_calendar.core.data.mapper
 
 import com.infomaniak.multiplatform_calendar.core.data.exception.CaldavParsingException
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.AbsenceEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventAttachmentEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventContentEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventEntity
@@ -52,6 +53,7 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavE
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteEventAttachment
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteIcalDateValue
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteIcalDateValueType
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteScheduledAbsence
 import com.infomaniak.multiplatform_core.crashreport.CrashReport
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
@@ -80,6 +82,15 @@ internal fun RemoteDavEvent.toEntity(
         etag = etag,
     )
 }
+
+internal fun RemoteScheduledAbsence.toEntity(eventId: EventId) = AbsenceEntity(
+    eventId = eventId,
+    absenceId = id,
+    statusEmoji = statusEmoji,
+    statusText = statusText,
+    autoReplyContent = autoReplyContent,
+    autoDeclineInvitation = autoDeclineInvitation,
+)
 
 /** The VEVENT body, mapped identically for a master and for a `RECURRENCE-ID` override. */
 @Throws(CaldavParsingException::class)
@@ -268,7 +279,7 @@ internal fun RemoteDavEvent.toSyncedUpsert(ref: RemoteDavEventRef, calendarId: C
     val entity = synced.toEntity(calendarId, recurrence = recurrence).copy(isSynced = true)
     val overrides = if (recurrence.hasRecurrence) synced.toOverrideEntities(entity.content.timing) else emptyList()
 
-    return EventWithRawIcs(entity, synced.icsData, overrides)
+    return EventWithRawIcs(entity, synced.icsData, overrides, synced.scheduledAbsence?.toEntity(entity.id))
 }
 
 

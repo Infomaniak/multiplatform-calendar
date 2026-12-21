@@ -28,6 +28,7 @@ import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventContent
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventOverrideEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventTimingEntity
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.AbsenceEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventWithRawIcs
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.toUpsertBatch
 import com.infomaniak.multiplatform_calendar.core.data.local.getCalendarDatabase
@@ -71,7 +72,7 @@ class EventDaoTest : RobolectricTestsBase() {
     fun setUp() {
         val databaseConfig = DatabaseProviderFactory.createTestDatabaseConfig()
         recordingDriver = RecordingSQLiteDriver(DatabaseProviderFactory.driver())
-        database = databaseConfig.getCalendarDatabase(driver = recordingDriver, inMemory = true)
+        database = databaseConfig.getCalendarDatabase(driver = recordingDriver, inMemory = true) { null }
         accountDao = database.accountDao()
         calendarDao = database.calendarDao()
         eventDao = database.eventDao()
@@ -533,6 +534,39 @@ class EventDaoTest : RobolectricTestsBase() {
         eventDao.upsert(listOf(EventWithRawIcs(event, "BEGIN:VEVENT\nV2")))
 
         assertEquals("BEGIN:VEVENT\nV2", eventDao.getRawIcs(eventId))
+    }
+
+    @Test
+    fun upsertEventsWithRawIcs_replacesTheAbsenceOfTheEvent() = runTest {
+        val calendarId = CalendarId("calendar://absence")
+        seedCalendar(accountId = AccountId(6), calendarId = calendarId, isVisible = true)
+        val event = createEvent(
+            eventId = EventId("event://absence"),
+            calendarId = calendarId,
+            dtStart = LocalDateTime(2026, 6, 29, 9, 0),
+            dtEndEffective = LocalDateTime(2026, 6, 29, 10, 0),
+        )
+        val absence = AbsenceEntity(
+            eventId = event.id,
+            absenceId = "absence-id",
+            statusEmoji = "palm_tree",
+            statusText = "On holiday",
+            autoReplyContent = null,
+            autoDeclineInvitation = true,
+        )
+
+        eventDao.upsert(listOf(EventWithRawIcs(event, "", absence = absence)))
+
+        assertEquals(absence, eventDao.getEventWithRawIcs(event.id)?.absence)
+
+        eventDao.upsert(listOf(EventWithRawIcs(event, "")))
+
+        assertNull(eventDao.getAbsenceOf(event.id))
+
+        eventDao.upsert(listOf(EventWithRawIcs(event, "", absence = absence)))
+        eventDao.deleteEvent(event.id)
+
+        assertNull(eventDao.getAbsenceOf(event.id))
     }
 
     @Test

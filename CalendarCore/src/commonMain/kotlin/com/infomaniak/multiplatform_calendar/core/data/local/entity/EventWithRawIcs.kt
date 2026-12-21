@@ -26,5 +26,6 @@ internal data class EventWithRawIcs(
     val event: EventEntity,
     val rawIcs: String,
     val overrides: List<EventOverrideEntity> = emptyList(),
+    val absence: AbsenceEntity? = null,
 )
 

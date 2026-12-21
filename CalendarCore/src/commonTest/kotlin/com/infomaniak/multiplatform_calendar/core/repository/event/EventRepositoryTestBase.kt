@@ -82,7 +82,7 @@ internal abstract class EventRepositoryTestBase : RobolectricTestsBase() {
         database = databaseConfig.getCalendarDatabase(
             driver = DatabaseProviderFactory.driver(),
             inMemory = true,
-        )
+        ) { null }
         fakeCaldav = FakeCaldavClient()
         crashReport = RecordingCrashReport()
         contactsLookup = FakeContactsLookup()

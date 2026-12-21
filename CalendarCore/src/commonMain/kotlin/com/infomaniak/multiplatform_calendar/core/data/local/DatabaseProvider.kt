@@ -32,6 +32,7 @@ import com.infomaniak.multiplatform_calendar.core.data.local.dao.AccountDao
 import com.infomaniak.multiplatform_calendar.core.data.local.dao.CalendarDao
 import com.infomaniak.multiplatform_calendar.core.data.local.dao.EventDao
 import com.infomaniak.multiplatform_calendar.core.data.local.dao.SettingsDao
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.AbsenceEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.AccountEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.AccountSettingsEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.CalendarDisabledNotificationTopicEntity
@@ -41,7 +42,9 @@ import com.infomaniak.multiplatform_calendar.core.data.local.entity.DefaultRemin
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventOverrideEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventRawIcsEntity
+import com.infomaniak.multiplatform_calendar.core.data.local.migration.BackfillAbsencesMigrationSpec
 import com.infomaniak.multiplatform_calendar.core.data.local.migration.BackfillEventUidsMigrationSpec
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteScheduledAbsence
 import com.infomaniak.multiplatform_core.contacts.data.local.ContactsDatabase
 import com.infomaniak.multiplatform_core.contacts.data.local.ResyncContactsMigrationSpec
 import com.infomaniak.multiplatform_core.contacts.data.local.dao.ContactDao
@@ -54,7 +57,7 @@ import com.infomaniak.multiplatform_core.organisations.data.local.entity.Organis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 
-internal const val CALENDAR_DATABASE_VERSION = 8
+internal const val CALENDAR_DATABASE_VERSION = 9
 
 internal expect class DatabaseProvider {
     fun getRoomDatabaseBuilder(inMemory: Boolean): RoomDatabase.Builder<CalendarDatabase>
@@ -63,10 +66,12 @@ internal expect class DatabaseProvider {
 internal fun DatabaseProvider.getCalendarDatabase(
     driver: SQLiteDriver = BundledSQLiteDriver(),
     inMemory: Boolean = false,
+    parseScheduledAbsence: (icsData: String) -> RemoteScheduledAbsence?,
 ): CalendarDatabase {
     return getRoomDatabaseBuilder(inMemory)
         .setDriver(driver)
         .setQueryCoroutineContext(Dispatchers.IO)
+        .addAutoMigrationSpec(BackfillAbsencesMigrationSpec(parseScheduledAbsence))
         .fallbackToDestructiveMigrationOnDowngrade(true)
         .build()
 }
@@ -82,6 +87,7 @@ internal fun DatabaseProvider.getCalendarDatabase(
         EventEntity::class,
         EventOverrideEntity::class,
         EventRawIcsEntity::class,
+        AbsenceEntity::class,
         ContactAccountEntity::class,
         ContactEntity::class,
         BookableResourceEntity::class,
@@ -97,6 +103,7 @@ internal fun DatabaseProvider.getCalendarDatabase(
         AutoMigration(from = 5, to = 6),
         AutoMigration(from = 6, to = 7, spec = BackfillEventUidsMigrationSpec::class),
         AutoMigration(from = 7, to = 8),
+        AutoMigration(from = 8, to = 9, spec = BackfillAbsencesMigrationSpec::class),
     ],
 )
 @ColumnTypeConverters(CalendarTypeConverters::class)

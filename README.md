@@ -279,6 +279,16 @@ are set). `observeOccurrence` resolves its `BookableResource` through `observeRe
 reads it once, leaving `resource` `null` when it is not stored.
 Editing a room keeps the `LOCATION` text; editing a place drops the room.
 
+### Scheduled absences
+
+An event carrying `X-INFOMANIAK-SCHEDULED-ABSENCE` is an absence: Rust reads it and its `-STATUS-EMOJI`, `-STATUS-TEXT`,
+`-AUTO-REPLY-CONTENT` and `-AUTO-DECLINE-INVITATION` properties, stored in `event_absences`, one row per event, deleted
+with it. Each kind of special event gets its own table this way, leaving `events` to CalDAV.
+`Event.kind` is `EventKind.Absence` with them, `EventSummary.kind` `EventSummaryKind.Absence` with the emoji only, the text
+being the title; the emoji is the raw shortcode. Overrides take the kind of their master. Every other event is `Standard`.
+An absence cannot be edited through CalDAV, so its `canEdit` is `false`, and the repository refuses to edit, move or split
+it with a `CalendarSdkException`, also when a write retried after a 412 finds the event became one. Deleting it is allowed.
+
 ### Organisations
 
 `OrganisationsManager` reads `GET /1/accounts?with=custom_brand` on `api.<domain>` and keeps every organisation, whatever its access,
@@ -354,6 +364,8 @@ creates the database at every version below the current one, then migrates it to
 `MigrationTestHelper.runMigrationsAndValidate`, which checks the result against the exported schema. The test reads the version constant the `@Database` declares (e.g.
 `CALENDAR_DATABASE_VERSION`), so bumping it is enough to cover the new version. The exported `schemas/` are added to the
 host test assets, so these tests run in CI.
+A migration that needs Rust, like `BackfillAbsencesMigrationSpec` reading `event_raw_ics`, is a `@ProvidedAutoMigrationSpec`
+given its function by `getCalendarDatabase`: Rust does not load in the host tests, which give it a fake one.
 
 ## Prerequisites
 

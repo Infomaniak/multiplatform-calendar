@@ -307,6 +307,15 @@ public class CalendarManager internal constructor(
      * Concurrent requests are conflated into one additional pass.
      * Callers suspend until synchronization completes.
      */
+    @Deprecated(
+        message = "Use syncEvents with an explicit synchronization policy.",
+        replaceWith = ReplaceWith(
+            expression = "syncEvents(SyncPolicy.Conflate)",
+            imports = [
+                "com.infomaniak.multiplatform_calendar.core.domain.model.sync.SyncPolicy"
+            ],
+        ),
+    )
     @Throws(CancellationException::class, CalendarSdkException::class)
     public suspend fun syncEvents() {
         val _ = syncEvents(policy = SyncPolicy.Conflate)

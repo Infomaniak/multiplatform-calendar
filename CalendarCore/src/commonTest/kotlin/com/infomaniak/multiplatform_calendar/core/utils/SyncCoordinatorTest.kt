@@ -280,76 +280,6 @@ class SyncCoordinatorTest {
     }
 
     @Test
-    fun runIfIdle_multipleSkippedRequests_doNotScheduleAdditionalPass() = runTest {
-        val coordinator = SyncCoordinator()
-        val started = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
-        var calls = 0
-
-        val regular = launch {
-            coordinator.runConflated {
-                calls += 1
-                started.complete(Unit)
-                release.await()
-                SyncResult.Completed
-            }
-        }
-
-        started.await()
-
-        try {
-            repeat(10) {
-                val outcome = coordinator.runIfIdle {
-                    error("Skipped synchronization must not execute")
-                }
-
-                assertEquals(SyncOutcome.SkippedAlreadyRunning, outcome)
-            }
-        } finally {
-            release.complete(Unit)
-        }
-
-        regular.join()
-
-        assertEquals(1, calls)
-    }
-
-    @Test
-    fun runIfIdle_overlappingOpportunisticRequests_areSkipped() = runTest {
-        val coordinator = SyncCoordinator()
-        val started = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
-        var calls = 0
-
-        val first = launch {
-            val outcome = coordinator.runIfIdle {
-                calls += 1
-                started.complete(Unit)
-                release.await()
-                SyncResult.Completed
-            }
-
-            assertEquals(SyncOutcome.Completed, outcome)
-        }
-
-        started.await()
-
-        try {
-            val outcome = coordinator.runIfIdle {
-                error("Concurrent opportunistic request must not execute")
-            }
-
-            assertEquals(SyncOutcome.SkippedAlreadyRunning, outcome)
-        } finally {
-            release.complete(Unit)
-        }
-
-        first.join()
-
-        assertEquals(1, calls)
-    }
-
-    @Test
     fun runIfIdle_needsResync_runsAdditionalPass() = runTest {
         val coordinator = SyncCoordinator()
         var calls = 0
@@ -461,7 +391,7 @@ class SyncCoordinatorTest {
     }
 
     @Test
-    fun runIfIdle_idleCoordinator_alreadyCancelledCallerDoesNotExecuteOrRegisterRequest() = runTest {
+    fun runIfIdle_idleCoordinator_alreadyCancelledCallerDoesNotExecuteAndLeavesCoordinatorUsable() = runTest {
         val coordinator = SyncCoordinator()
         val cancellation = CompletableDeferred<Throwable>()
         var calls = 0

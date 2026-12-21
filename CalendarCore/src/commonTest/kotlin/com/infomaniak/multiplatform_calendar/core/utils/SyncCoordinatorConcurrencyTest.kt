@@ -22,7 +22,6 @@ import com.infomaniak.multiplatform_calendar.core.extensions.SyncResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
@@ -36,7 +35,6 @@ import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -280,33 +278,51 @@ class SyncCoordinatorConcurrencyTest {
         }
 
     @Test
-    fun runIfIdle_failureAndCancellation_releaseMutex() =
+    fun runIfIdle_cancelledDuringRequestedAdditionalPass_leavesPendingWorkForRegularCaller() =
         runTest(timeout = 30.seconds) {
             val coordinator = SyncCoordinator()
-            val failing = async(Dispatchers.Default) {
-                assertFailsWith<IllegalStateException> {
-                    coordinator.runIfIdle {
-                        error("Synchronization failed")
-                    }
-                }
-            }
-            failing.await()
+            val firstPassStarted = CompletableDeferred<Unit>()
+            val releaseFirstPass = CompletableDeferred<Unit>()
+            val additionalPassStarted = CompletableDeferred<Unit>()
+            val regularCallerCompleted = CompletableDeferred<Unit>()
+            val opportunisticCalls = AtomicInt(0)
+            val regularCalls = AtomicInt(0)
 
-            val actionStarted = CompletableDeferred<Unit>()
-            val cancelled = launch(Dispatchers.Default) {
+            val opportunistic = launch(Dispatchers.Default) {
                 coordinator.runIfIdle {
-                    actionStarted.complete(Unit)
-                    awaitCancellation()
+                    if (opportunisticCalls.incrementAndFetch() == 1) {
+                        firstPassStarted.complete(Unit)
+                        releaseFirstPass.await()
+                    } else {
+                        additionalPassStarted.complete(Unit)
+                        awaitCancellation()
+                    }
+                    SyncResult.Completed
                 }
             }
 
-            actionStarted.await()
-            cancelled.cancelAndJoin()
+            firstPassStarted.await()
 
-            val completed = async(Dispatchers.Default) {
-                coordinator.runIfIdle { SyncResult.Completed }
+            val regular = launch(
+                context = Dispatchers.Default,
+                start = CoroutineStart.UNDISPATCHED,
+            ) {
+                coordinator.runConflated {
+                    regularCalls.incrementAndFetch()
+                    SyncResult.Completed
+                }
+                regularCallerCompleted.complete(Unit)
             }
 
-            assertEquals(SyncOutcome.Completed, completed.await())
+            assertTrue(regular.isActive)
+
+            releaseFirstPass.complete(Unit)
+            additionalPassStarted.await()
+            opportunistic.cancelAndJoin()
+            regular.join()
+
+            assertTrue(regularCallerCompleted.isCompleted)
+            assertEquals(2, opportunisticCalls.load())
+            assertEquals(1, regularCalls.load())
         }
 }

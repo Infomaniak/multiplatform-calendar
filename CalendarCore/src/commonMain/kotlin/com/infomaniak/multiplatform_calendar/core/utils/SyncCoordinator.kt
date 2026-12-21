@@ -31,10 +31,18 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
 
 /**
- * Coordinates synchronization requests to prevent concurrent executions
- * and conflate overlapping requests into a single additional pass.
+ * Coordinates synchronization requests to prevent concurrent executions.
+ *
+ * Supports two request strategies:
+ * - [runConflated]: Conflates overlapping requests into a single additional pass.
+ * - [runIfIdle]: Skips requests when a synchronization is already running.
+ *
+ * Regardless of the strategy, the caller holding the execution mutex
+ * processes pending requests, including those registered during synchronization.
  *
  * Uses the caller's coroutine context without managing its own scope.
+ * If the caller is cancelled, unfinished requests remain pending and can
+ * be processed by the next active caller acquiring the mutex.
  */
 @SingleIn(AppScope::class)
 @Inject

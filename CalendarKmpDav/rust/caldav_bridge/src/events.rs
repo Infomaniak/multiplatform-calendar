@@ -12,6 +12,7 @@ use crate::attendees::{apply_attendees_change, apply_organizer_change};
 use crate::client::{client, ensure_success};
 use crate::error::{bridge_error, map_fast_dav_error, CaldavError};
 use crate::ical_components::{is_begin_marker, is_end_marker, VEVENT};
+use crate::scheduled_absence::parse_scheduled_absence_component;
 use crate::models::{
     AlarmsChange,
     AttendeeEntry,
@@ -138,6 +139,7 @@ pub(crate) fn parse_ics(url: String, etag: String, ics_data: String) -> Option<E
         exdates: prop_values_with_meta(master, "EXDATE"),
         content: parse_content(master, Some(raw_master)),
         overrides: parse_overrides(&vevents),
+        scheduled_absence: parse_scheduled_absence_component(raw_master),
         ics_data,
     })
 }

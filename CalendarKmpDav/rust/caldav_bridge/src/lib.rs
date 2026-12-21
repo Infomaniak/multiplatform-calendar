@@ -9,6 +9,7 @@
 // - events     → event fetch/create/update/delete + iCalendar parsing
 // - import     → splitting an imported iCalendar file into one resource per event
 // - import_write → preparing and creating an imported event
+// - scheduled_absence → Infomaniak scheduled absences carried by an event
 //
 // Async & cancellation
 // --------------------
@@ -21,7 +22,8 @@
 // are best-effort: cancellation after the request is dispatched leaves the
 // server-side outcome undefined, and callers must re-sync to reconcile.
 //
-// Pure-CPU exports (`patch_event_ics`, `build_event_ics`, `set_participation_status`, `split_ics`, `prepare_import_ics`) stay synchronous.
+// Pure-CPU exports (`patch_event_ics`, `build_event_ics`, `set_participation_status`, `split_ics`, `prepare_import_ics`,
+// `parse_scheduled_absence`) stay synchronous.
 
 uniffi::setup_scaffolding!();
 
@@ -35,6 +37,7 @@ mod models;
 mod participation;
 mod principal;
 mod props;
+mod scheduled_absence;
 
 mod calendars;
 mod events;
@@ -65,6 +68,8 @@ mod notify_attendees_tests;
 mod participation_tests;
 #[cfg(test)]
 mod principal_tests;
+#[cfg(test)]
+mod scheduled_absence_tests;
 #[cfg(test)]
 mod calendars_tests;
 #[cfg(test)]

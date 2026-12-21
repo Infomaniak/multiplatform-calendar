@@ -85,6 +85,18 @@ pub struct EventEntry {
     pub content: EventContentEntry,
     /// Sibling `VEVENT`s carrying a `RECURRENCE-ID` (RFC 5545 §3.8.4.4).
     pub overrides: Vec<EventOverrideEntry>,
+    pub scheduled_absence: Option<ScheduledAbsenceEntry>,
+}
+
+/// An Infomaniak scheduled absence, read from the master `VEVENT`'s `X-INFOMANIAK-SCHEDULED-ABSENCE*` properties.
+#[derive(uniffi::Record, Debug, PartialEq, Eq)]
+pub struct ScheduledAbsenceEntry {
+    /// The absence's own UUID, not the event's `UID`.
+    pub id: String,
+    pub status_emoji: Option<String>,
+    pub status_text: Option<String>,
+    pub auto_reply_content: Option<String>,
+    pub auto_decline_invitation: bool,
 }
 
 /// The properties a `VEVENT` shares with the detached instances overriding it, i.e. everything but

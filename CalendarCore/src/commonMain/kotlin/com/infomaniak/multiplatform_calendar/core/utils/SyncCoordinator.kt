@@ -68,6 +68,18 @@ internal class SyncCoordinator {
         }
     }
 
+    /**
+     * Runs synchronization only if no synchronization is currently running.
+     *
+     * If the execution mutex is already held, the request is skipped without
+     * scheduling an additional synchronization pass.
+     *
+     * Once the mutex is acquired, the caller processes all pending requests,
+     * including regular requests registered during synchronization.
+     *
+     * If the caller is cancelled, unfinished requests remain pending and
+     * can be processed by the next active caller acquiring the mutex.
+     */
     @OptIn(ExperimentalAtomicApi::class)
     suspend fun runIfIdle(syncAction: suspend () -> SyncResult): SyncOutcome {
         currentCoroutineContext().ensureActive()

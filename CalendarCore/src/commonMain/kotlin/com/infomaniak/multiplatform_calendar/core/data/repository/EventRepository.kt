@@ -73,6 +73,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.Alarm
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.AlarmTrigger
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.EventSummaryWithAlarms
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.UpcomingAlarm
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.MAX_UTC_OFFSET_SPAN
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.offsetFromStart
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.upcomingAlarms
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.contactEmails
@@ -1415,7 +1416,8 @@ internal class EventRepository(
 /**
  * The window this event must be expanded over for its alarms to be caught in `[from, until]`: the
  * pendant of the shift the query applies, overrides included, since their alarms are their own. Only
- * relative triggers widen it — an absolute one rings off [ringingRows], unexpanded.
+ * relative triggers widen it — an absolute one rings off [ringingRows], unexpanded. An all-day event's alarms
+ * ring on the wall-clock, so a clock change moves them by up to [MAX_UTC_OFFSET_SPAN] from their offset.
  */
 private fun EventWithOverrides<EventSummaryWithAlarms>.alarmWindow(
     from: Instant,
@@ -1426,10 +1428,12 @@ private fun EventWithOverrides<EventSummaryWithAlarms>.alarmWindow(
     var maxOffset = Duration.ZERO
 
     fun widenBy(event: EventSummaryWithAlarms) {
+        val timing = event.summary.timing
+        val slack = if (timing.isAllDay) MAX_UTC_OFFSET_SPAN else Duration.ZERO
         for (alarm in event.alarms) {
-            val offset = (alarm.trigger as? AlarmTrigger.Relative)?.offsetFromStart(event.summary.timing, zone) ?: continue
-            minOffset = minOf(minOffset, offset)
-            maxOffset = maxOf(maxOffset, offset)
+            val offset = (alarm.trigger as? AlarmTrigger.Relative)?.offsetFromStart(timing, zone) ?: continue
+            minOffset = minOf(minOffset, offset - slack)
+            maxOffset = maxOf(maxOffset, offset + slack)
         }
     }
 

@@ -20,8 +20,10 @@ package com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarSourceColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Event
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventBounds
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventContentData
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventTiming
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.movedTo
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.RecurrenceKey
@@ -29,6 +31,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.toAlarmedEv
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.toSummary
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.zonedTiming
 import com.infomaniak.multiplatform_core.account.domain.model.AccountId
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
@@ -301,6 +304,42 @@ class UpcomingAlarmProjectionTest {
         assertEquals(9, ids.toSet().size, "two alarms would be scheduled under the same notification id")
     }
 
+    @Test
+    fun allDayEvent_onTheDayClocksGoForward_ringsAtTheSameWallClock() {
+        val event = allDayEventOn(LocalDate(2026, 3, 29), AlarmTrigger.Relative(9.hours, TriggerRelation.Start))
+
+        val alarms = listOf(event).project(from = Instant.DISTANT_PAST, until = Instant.DISTANT_FUTURE, defaultZone = ZURICH)
+
+        assertEquals(LocalDateTime(2026, 3, 29, 9, 0).toInstant(ZURICH), alarms.single().firesAt)
+    }
+
+    @Test
+    fun allDayEvent_onTheDayClocksGoBack_ringsAtTheSameWallClock() {
+        val event = allDayEventOn(LocalDate(2026, 10, 25), AlarmTrigger.Relative(9.hours, TriggerRelation.Start))
+
+        val alarms = listOf(event).project(from = Instant.DISTANT_PAST, until = Instant.DISTANT_FUTURE, defaultZone = ZURICH)
+
+        assertEquals(LocalDateTime(2026, 10, 25, 9, 0).toInstant(ZURICH), alarms.single().firesAt)
+    }
+
+    @Test
+    fun allDayEvent_theDayAfterClocksChange_ringsTheDayBeforeAtTheSameWallClock() {
+        val event = allDayEventOn(LocalDate(2026, 3, 30), AlarmTrigger.Relative(-23.hours, TriggerRelation.Start))
+
+        val alarms = listOf(event).project(from = Instant.DISTANT_PAST, until = Instant.DISTANT_FUTURE, defaultZone = ZURICH)
+
+        assertEquals(LocalDateTime(2026, 3, 29, 1, 0).toInstant(ZURICH), alarms.single().firesAt)
+    }
+
+    @Test
+    fun allDayEvent_anchoredToTheEnd_countsFromTheMidnightAfterItsLastDay() {
+        val event = allDayEventOn(LocalDate(2026, 3, 28), AlarmTrigger.Relative(9.hours, TriggerRelation.End))
+
+        val alarms = listOf(event).project(from = Instant.DISTANT_PAST, until = Instant.DISTANT_FUTURE, defaultZone = ZURICH)
+
+        assertEquals(LocalDateTime(2026, 3, 29, 9, 0).toInstant(ZURICH), alarms.single().firesAt)
+    }
+
     /** [storedRows] defaults to the occurrences themselves, as it does for a non-recurring event. */
     private fun List<Event>.project(
         storedRows: List<Event> = this,
@@ -308,6 +347,7 @@ class UpcomingAlarmProjectionTest {
         until: Instant = utc(day = 28, hour = 0),
         limit: Int = 50,
         actions: Set<AlarmAction> = setOf(AlarmAction.Display, AlarmAction.Audio),
+        defaultZone: TimeZone = TimeZone.UTC,
     ) = upcomingAlarms(
         occurrences = map(Event::toAlarmedEvent),
         storedRows = storedRows.map(Event::toAlarmedEvent),
@@ -315,7 +355,7 @@ class UpcomingAlarmProjectionTest {
         until = until,
         limit = limit,
         actions = actions,
-        defaultZone = TimeZone.UTC,
+        defaultZone = defaultZone,
     )
 
     private fun reminder(before: Duration, uid: String? = null) =
@@ -339,6 +379,23 @@ class UpcomingAlarmProjectionTest {
         )
     }
 
+    private fun allDayEventOn(date: LocalDate, trigger: AlarmTrigger.Relative): Event {
+        val id = EventId("event://all-day-$date")
+        return Event(
+            masterEventId = id,
+            occurrenceId = OccurrenceId.Master(id),
+            calendarId = CalendarId("calendar://test"),
+            accountId = AccountId(1L),
+            content = EventContentData(
+                title = "Test",
+                timing = EventTiming(EventBounds.AllDay(date, date)),
+                alarms = listOf(EventAlarm(AlarmAction.Display, trigger)),
+            ),
+            calendarSourceColor = CalendarSourceColor(0xFF2196F3.toInt()),
+            canEdit = true,
+        )
+    }
+
     /** What the expansion hands us: the master re-timed onto one of its slots. */
     private fun Event.occurrenceOn(day: Int): Event = copy(
         occurrenceId = OccurrenceId.Recurrence(masterEventId, RecurrenceKey.Utc(utc(day, hour = 10))),
@@ -350,4 +407,8 @@ class UpcomingAlarmProjectionTest {
     private fun at(day: Int, hour: Int, minute: Int = 0) = LocalDateTime(2026, 2, day, hour, minute)
 
     private fun utc(day: Int, hour: Int, minute: Int = 0): Instant = at(day, hour, minute).toInstant(TimeZone.UTC)
+
+    private companion object {
+        val ZURICH = TimeZone.of("Europe/Zurich")
+    }
 }

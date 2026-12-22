@@ -155,6 +155,115 @@ internal class EventRepositoryAlarmsTest : EventRepositoryTestBase() {
         )
     }
 
+    /** Clocks go back that night, so the reminder of the 26th rings 24 hours before its day, not 23. */
+    @Test
+    fun observeUpcomingAlarms_findsAnAllDayReminderStretchedByAClockChange() = runTest {
+        seedCalendar()
+        val zurich = TimeZone.of("Europe/Zurich")
+        seedAlarmedEvent(
+            dtStart = LocalDateTime(2026, 10, 20, 0, 0),
+            dtEnd = LocalDateTime(2026, 10, 21, 0, 0),
+            alarms = listOf(AlarmEntity(action = "DISPLAY", triggerRelative = (-23).hours)),
+            rrule = RecurrenceRule(freq = Frequency.Daily),
+            zone = null,
+            isAllDay = true,
+        )
+        val ringsAt = LocalDateTime(2026, 10, 25, 1, 0).toInstant(zurich)
+
+        val alarms = repository.observeUpcomingAlarms(
+            accountIds = setOf(ACCOUNT_ID),
+            from = ringsAt - 1.hours,
+            horizon = 1.hours,
+            limit = 10,
+            actions = setOf(AlarmAction.Display),
+            timeZone = zurich,
+        ).first()
+
+        assertEquals(listOf(ringsAt), alarms.map { it.firesAt })
+    }
+
+    /** Clocks go back from 3:00 to 2:00 that night, so both ends of the window read 2:15 locally. */
+    @Test
+    fun observeUpcomingAlarms_findsAnAllDayReminderRingingInARepeatedHour() = runTest {
+        seedCalendar()
+        val zurich = TimeZone.of("Europe/Zurich")
+        seedAlarmedEvent(
+            dtStart = LocalDateTime(2026, 10, 26, 0, 0),
+            dtEnd = LocalDateTime(2026, 10, 27, 0, 0),
+            alarms = listOf(AlarmEntity(action = "DISPLAY", triggerRelative = (-21).hours - 30.minutes)),
+            zone = null,
+            isAllDay = true,
+        )
+        val ringsAt = LocalDateTime(2026, 10, 25, 2, 30).toInstant(zurich)
+
+        val alarms = repository.observeUpcomingAlarms(
+            accountIds = setOf(ACCOUNT_ID),
+            from = ringsAt - 15.minutes,
+            horizon = 1.hours,
+            limit = 10,
+            actions = setOf(AlarmAction.Display),
+            timeZone = zurich,
+        ).first()
+
+        assertEquals(listOf(ringsAt), alarms.map { it.firesAt })
+    }
+
+    /** Clocks go back two hours during the first day, which lasts 26 hours, while the next one lasts 24. */
+    @Test
+    fun observeUpcomingAlarms_findsAnAllDayReminderCountedFromTheEndOfALongerFirstDay() = runTest {
+        seedCalendar()
+        val troll = TimeZone.of("Antarctica/Troll")
+        seedAlarmedEvent(
+            dtStart = LocalDateTime(2026, 10, 25, 0, 0),
+            dtEnd = LocalDateTime(2026, 10, 26, 0, 0),
+            alarms = listOf(
+                AlarmEntity(action = "DISPLAY", triggerRelative = (-49).hours, triggerRelatedTo = TriggerRelation.End),
+            ),
+            rrule = RecurrenceRule(freq = Frequency.Daily),
+            zone = null,
+            isAllDay = true,
+        )
+        val ringsAt = LocalDateTime(2026, 10, 24, 23, 0).toInstant(troll)
+
+        val alarms = repository.observeUpcomingAlarms(
+            accountIds = setOf(ACCOUNT_ID),
+            from = ringsAt - 1.hours,
+            horizon = 1.hours,
+            limit = 10,
+            actions = setOf(AlarmAction.Display),
+            timeZone = troll,
+        ).first()
+
+        assertEquals(listOf(ringsAt), alarms.map { it.firesAt })
+    }
+
+    /** Clocks went back three hours on March 9, 2023, so the reminder of the 10th rang 26 hours before it. */
+    @Test
+    fun observeUpcomingAlarms_findsAnAllDayReminderStretchedByAClockChangeOfThreeHours() = runTest {
+        seedCalendar()
+        val casey = TimeZone.of("Antarctica/Casey")
+        seedAlarmedEvent(
+            dtStart = LocalDateTime(2023, 3, 5, 0, 0),
+            dtEnd = LocalDateTime(2023, 3, 6, 0, 0),
+            alarms = listOf(AlarmEntity(action = "DISPLAY", triggerRelative = (-23).hours)),
+            rrule = RecurrenceRule(freq = Frequency.Daily),
+            zone = null,
+            isAllDay = true,
+        )
+        val ringsAt = LocalDateTime(2023, 3, 9, 1, 0).toInstant(casey)
+
+        val alarms = repository.observeUpcomingAlarms(
+            accountIds = setOf(ACCOUNT_ID),
+            from = ringsAt - 1.hours,
+            horizon = 1.hours,
+            limit = 10,
+            actions = setOf(AlarmAction.Display),
+            timeZone = casey,
+        ).first()
+
+        assertEquals(listOf(ringsAt), alarms.map { it.firesAt })
+    }
+
     @Test
     fun observeUpcomingAlarms_carriesTheCalendarOfEachEvent() = runTest {
         val otherCalendar = CalendarId("calendar://other")

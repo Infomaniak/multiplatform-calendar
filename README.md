@@ -258,8 +258,8 @@ by default, relative to its start and without `id`; the server applies none itse
 With `isAllDay = true`, the same three methods handle the reminders of all-day events instead, which the server does not
 store: they stay on the device (`all_day_default_reminder`), without id. As an all-day event starts at midnight, their
 offset may be negative down to just under a day, e.g. `-9h` for 9:00 on the day itself and `15h` for 9:00 the day before.
-Like any relative alarm, it is an elapsed time from that midnight, not a local time: on a daylight-saving change day, `-9h`
-fires at 8:00 or 10:00. They follow the same rules otherwise, at most 5, and `setDefaultReminders` rejects one with an id.
+The relative alarms of all-day events are counted on the local clock, so `-9h` still fires at 9:00 on a daylight-saving
+change day. They follow the same rules otherwise, at most 5, and `setDefaultReminders` rejects one with an id.
 
 ### Account visibility
 

@@ -17,10 +17,17 @@
  */
 package com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm
 
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventBounds
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventSummary
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventTiming
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.endWallClock
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.startWallClock
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
 /**
@@ -88,18 +95,45 @@ private fun List<EventSummaryWithAlarms>.projectInto(
     }
 }
 
-/** When this alarm goes off, for an event happening at [timing]. */
+/**
+ * The widest gap between two UTC offsets, from UTC−12 to UTC+14, hence the most the elapsed time of an
+ * all-day alarm can stray from its wall-clock offset, whatever the zone's rules.
+ */
+internal val MAX_UTC_OFFSET_SPAN = 26.hours
+
+/**
+ * When this alarm goes off, for an event happening at [timing].
+ *
+ * An all-day event's relative trigger is counted on the wall-clock, so that `-PT15H` rings at 9:00 the
+ * day before even across a clock change.
+ */
 private fun EventAlarm.firesAt(timing: EventTiming, defaultZone: TimeZone): Instant = when (val trigger = trigger) {
     is AlarmTrigger.Absolute -> trigger.instant
-    is AlarmTrigger.Relative -> timing.startInstant(defaultZone) + trigger.offsetFromStart(timing, defaultZone)
+    is AlarmTrigger.Relative -> when (val bounds = timing.bounds) {
+        is EventBounds.AllDay -> trigger.wallClockFrom(bounds).toInstant(defaultZone)
+        else -> timing.startInstant(defaultZone) + trigger.offsetFromStart(timing, defaultZone)
+    }
+}
+
+private fun AlarmTrigger.Relative.wallClockFrom(bounds: EventBounds.AllDay): LocalDateTime {
+    val anchor = when (relatedTo) {
+        TriggerRelation.Start -> bounds.startWallClock
+        TriggerRelation.End -> bounds.endWallClock
+    }
+    return (anchor.toInstant(TimeZone.UTC) + offset).toLocalDateTime(TimeZone.UTC)
 }
 
 /**
  * How long after the start of [timing] this trigger goes off. A `RELATED=END` one is counted from the
  * start too, by adding the event's duration, so that one anchor answers for both forms — as
- * `AlarmBoundsEntity` records per row.
+ * `AlarmBoundsEntity` records per row. An all-day event's is counted on the wall-clock, which the elapsed
+ * time strays from by up to [MAX_UTC_OFFSET_SPAN], see [firesAt].
  */
 internal fun AlarmTrigger.Relative.offsetFromStart(timing: EventTiming, defaultZone: TimeZone): Duration {
+    val bounds = timing.bounds
+    if (bounds is EventBounds.AllDay) {
+        return wallClockFrom(bounds).toInstant(TimeZone.UTC) - bounds.startWallClock.toInstant(TimeZone.UTC)
+    }
     return when (relatedTo) {
         TriggerRelation.Start -> offset
         TriggerRelation.End -> (timing.endInstant(defaultZone) - timing.startInstant(defaultZone)) + offset

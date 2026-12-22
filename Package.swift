@@ -13,8 +13,8 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "MultiplatformCalendar",
-            url: "https://github.com/Infomaniak/multiplatform-calendar/releases/download/6.1.0/MultiplatformCalendar.xcframework.zip",
-            checksum: "8c8b8c52e1975bcb3486e24770d12fe011b8db1f31cf826ebeb46fbf9081ede1"
+            url: "https://github.com/Infomaniak/multiplatform-calendar/releases/download/ios-snapshot-7.0.0-all-day-default-reminders-202612221008-51028163990-1/MultiplatformCalendar.xcframework.zip",
+            checksum: "410a8e24162617d2e8e4bce7ad269f8317931966b2bff0dfc58e1afa240e5323"
         ),
     ]
 )

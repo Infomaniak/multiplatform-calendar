@@ -246,14 +246,19 @@ that a new topic notifies everywhere. On Apple, `observeCalendarNotificationSett
 
 ### Default reminders
 
-`SettingsManager.observeDefaultReminders(accountId)` gives the reminders the web settings store for new events
+`SettingsManager.observeDefaultReminders(accountId, isAllDay = false)` gives the reminders the web settings store for new events
 (`GET user?with=default_reminders` on `calendar.<domain>`), cached in `default_reminder` and refreshed on each events sync.
 Their id reads as `idValue` on Apple.
 `setDefaultReminders` replaces them all on the server (`PUT user/preference`, a full replacement: hidden reminders go
 back unchanged, existing ones keep their `extra`) and refreshes the cache, best effort: the next sync catches up. It rejects an action other than display or email, a negative offset, one that is not
 whole minutes or beyond `Int` minutes, and more than 5 reminders counting the hidden ones the server has just returned. Reminders the apps cannot use (webhook, audio, negative minutes) are hidden from
-the flows but preserved on the server. `observeDefaultAlarms(calendarId)` turns them into the `EventAlarm`s a new event gets
+the flows but preserved on the server. `observeDefaultAlarms(calendarId, isAllDay)` turns them into the `EventAlarm`s a new event gets
 by default, relative to its start and without `id`; the server applies none itself, the app writes the VALARMs.
+
+With `isAllDay = true`, the same three methods handle the reminders of all-day events instead, which the server does not
+store: they stay on the device (`all_day_default_reminder`), without id. As an all-day event starts at midnight, their
+offset may be negative down to just under a day, e.g. `-9h` for 9:00 on the day itself and `15h` for 9:00 the day before.
+They follow the same rules otherwise, at most 5, and `setDefaultReminders` rejects one with an id.
 
 ### Account visibility
 

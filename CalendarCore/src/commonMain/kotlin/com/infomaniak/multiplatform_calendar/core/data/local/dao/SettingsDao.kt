@@ -23,6 +23,7 @@ import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import androidx.room3.Transaction
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.AccountSettingsEntity
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.AllDayDefaultReminderEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.CalendarDisabledNotificationTopicEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.CalendarSettingsEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.DefaultReminderEntity
@@ -95,5 +96,20 @@ internal interface SettingsDao {
     suspend fun replaceDefaultReminders(accountId: AccountId, reminders: List<DefaultReminderEntity>) {
         deleteDefaultReminders(accountId)
         insertDefaultReminders(reminders)
+    }
+
+    @Query("SELECT * FROM all_day_default_reminder WHERE accountId = :accountId ORDER BY position")
+    fun observeAllDayDefaultReminders(accountId: AccountId): Flow<List<AllDayDefaultReminderEntity>>
+
+    @Insert
+    suspend fun insertAllDayDefaultReminders(reminders: List<AllDayDefaultReminderEntity>)
+
+    @Query("DELETE FROM all_day_default_reminder WHERE accountId = :accountId")
+    suspend fun deleteAllDayDefaultReminders(accountId: AccountId)
+
+    @Transaction
+    suspend fun replaceAllDayDefaultReminders(accountId: AccountId, reminders: List<AllDayDefaultReminderEntity>) {
+        deleteAllDayDefaultReminders(accountId)
+        insertAllDayDefaultReminders(reminders)
     }
 }

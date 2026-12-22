@@ -1384,6 +1384,10 @@ internal class EventRepository(
             .flowOn(Dispatchers.Default)
     }
 
+    /**
+     * The local bounds are widened by [MAX_UTC_OFFSET_SPAN]: a clock going back repeats wall-clock times,
+     * so those of the window's ends need not bound the ones in between.
+     */
     private fun observeAlarmedEventsWithOverrides(
         accountIds: Set<AccountId>,
         start: Instant,
@@ -1396,8 +1400,8 @@ internal class EventRepository(
             accountIds = accountIds,
             startInstantMs = start.toEpochMilliseconds(),
             endInstantMs = end.toEpochMilliseconds(),
-            startLocalDateTime = start.toLocalDateTime(zone),
-            endLocalDateTime = end.toLocalDateTime(zone),
+            startLocalDateTime = (start - MAX_UTC_OFFSET_SPAN).toLocalDateTime(zone),
+            endLocalDateTime = (end + MAX_UTC_OFFSET_SPAN).toLocalDateTime(zone),
         ).map { rows -> rows.map(EventSummaryInRange::toDomainWithAlarms) }
             .distinctUntilChanged()
             .debounce(EVENTS_FLOW_DEBOUNCE)

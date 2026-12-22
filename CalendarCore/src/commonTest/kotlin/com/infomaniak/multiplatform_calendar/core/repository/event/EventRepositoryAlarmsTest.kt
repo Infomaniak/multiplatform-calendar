@@ -182,6 +182,32 @@ internal class EventRepositoryAlarmsTest : EventRepositoryTestBase() {
         assertEquals(listOf(ringsAt), alarms.map { it.firesAt })
     }
 
+    /** Clocks go back from 3:00 to 2:00 that night, so both ends of the window read 2:15 locally. */
+    @Test
+    fun observeUpcomingAlarms_findsAnAllDayReminderRingingInARepeatedHour() = runTest {
+        seedCalendar()
+        val zurich = TimeZone.of("Europe/Zurich")
+        seedAlarmedEvent(
+            dtStart = LocalDateTime(2026, 10, 26, 0, 0),
+            dtEnd = LocalDateTime(2026, 10, 27, 0, 0),
+            alarms = listOf(AlarmEntity(action = "DISPLAY", triggerRelative = (-21).hours - 30.minutes)),
+            zone = null,
+            isAllDay = true,
+        )
+        val ringsAt = LocalDateTime(2026, 10, 25, 2, 30).toInstant(zurich)
+
+        val alarms = repository.observeUpcomingAlarms(
+            accountIds = setOf(ACCOUNT_ID),
+            from = ringsAt - 15.minutes,
+            horizon = 1.hours,
+            limit = 10,
+            actions = setOf(AlarmAction.Display),
+            timeZone = zurich,
+        ).first()
+
+        assertEquals(listOf(ringsAt), alarms.map { it.firesAt })
+    }
+
     /** Clocks go back two hours during the first day, which lasts 26 hours, while the next one lasts 24. */
     @Test
     fun observeUpcomingAlarms_findsAnAllDayReminderCountedFromTheEndOfALongerFirstDay() = runTest {

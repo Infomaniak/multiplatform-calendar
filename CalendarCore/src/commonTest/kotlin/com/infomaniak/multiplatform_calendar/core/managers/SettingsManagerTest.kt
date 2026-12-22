@@ -35,6 +35,8 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.Alarm
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.EventAlarm
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.TriggerRelation
 import com.infomaniak.multiplatform_calendar.core.domain.model.settings.CalendarNotificationSettings
+import com.infomaniak.multiplatform_calendar.core.domain.model.settings.DefaultReminder
+import com.infomaniak.multiplatform_calendar.core.domain.model.settings.DefaultReminderId
 import com.infomaniak.multiplatform_calendar.core.managers.utils.SdkCaller
 import com.infomaniak.multiplatform_calendar.core.repository.event.FakeCaldavClient
 import com.infomaniak.multiplatform_calendar.core.utils.DatabaseProviderFactory
@@ -51,6 +53,8 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -116,9 +120,44 @@ class SettingsManagerTest : RobolectricTestsBase() {
                     trigger = AlarmTrigger.Relative(offset = -(15.minutes), relatedTo = TriggerRelation.Start),
                 ),
             ),
-            manager.observeDefaultAlarms(calendarId).first(),
+            manager.observeDefaultAlarms(calendarId, isAllDay = false).first(),
         )
     }
+
+    @Test
+    fun observeDefaultAlarms_ofAllDayEvents_mapsTheAllDayRemindersOnly() = runTest {
+        database.accountDao().insert(AccountEntity(ACCOUNT_ID))
+        val calendarId = CalendarId("https://dav.example/cal/work/")
+        database.calendarDao().insert(CalendarEntity(id = calendarId, accountId = ACCOUNT_ID, displayName = "Work", color = null))
+        database.settingsDao().insertDefaultReminders(
+            listOf(DefaultReminderEntity(ACCOUNT_ID, uuid = "u1", minutesBefore = 15, type = "DISPLAY", extra = null, position = 0)),
+        )
+        manager.setDefaultReminders(
+            ACCOUNT_ID,
+            listOf(DefaultReminder(id = null, action = AlarmAction.Email, offset = -(9.hours))),
+            isAllDay = true,
+        )
+
+        assertEquals(
+            listOf(EventAlarm(action = AlarmAction.Email, trigger = AlarmTrigger.Relative(offset = 9.hours, relatedTo = TriggerRelation.Start))),
+            manager.observeDefaultAlarms(calendarId, isAllDay = true).first(),
+        )
+    }
+
+    @Test
+    fun setDefaultReminders_ofAllDayEvents_rejectsIdsBeforeStoringAnything() = runTest {
+        database.accountDao().insert(AccountEntity(ACCOUNT_ID))
+
+        assertFailsWith<IllegalArgumentException> {
+            manager.setDefaultReminders(
+                ACCOUNT_ID,
+                listOf(DefaultReminder(id = DefaultReminderId("u1"), action = AlarmAction.Display, offset = 1.hours)),
+                isAllDay = true,
+            )
+        }
+        assertEquals(emptyList(), manager.observeDefaultReminders(ACCOUNT_ID, isAllDay = true).first())
+    }
+
     /** An account without calendars, so that only the account change itself can make the flow emit. */
     @Test
     fun observeCalendarNotificationSettings_emitsOnceTheLastAccountIsRemoved() = runTest(timeout = 10.seconds) {

@@ -20,7 +20,10 @@ package com.infomaniak.multiplatform_calendar.core.domain.model.settings
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.AlarmAction
 import kotlin.time.Duration
 
-/** [id] is `null` for a reminder not saved yet; [offset] is how long before the event start it fires. */
+/**
+ * [id] is `null` for a reminder not saved yet or of an all-day event; [offset] is how long before the event start it
+ * fires, negative when after it.
+ */
 public data class DefaultReminder(
     val id: DefaultReminderId?,
     val action: AlarmAction,

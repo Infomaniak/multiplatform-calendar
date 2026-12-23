@@ -93,7 +93,7 @@ internal class CalendarRepository(
         accountId: AccountId,
         credentials: DavAccount,
     ) {
-        syncCalendarMetadata(accountId, credentials)
+        if (!trySyncCalendarMetadata(accountId, credentials)) return
         calendarDao.getByAccountId(accountId).forEachParallelLimited(limit = 2) { calendarEntity ->
             runCatching {
                 syncCalendarUntilStable(credentials, calendarEntity)
@@ -114,7 +114,7 @@ internal class CalendarRepository(
         start: Instant,
         end: Instant,
     ) {
-        syncCalendarMetadata(accountId, credentials)
+        if (!trySyncCalendarMetadata(accountId, credentials)) return
         val startValue = start.toICalUtcDateTime()
         val endValue = end.toICalUtcDateTime()
         val startLocalDateTime = start.toLocalDateTime(TimeZone.UTC)
@@ -370,6 +370,21 @@ internal class CalendarRepository(
         val url = remote.url.lowercase()
         url.contains("/inbox") || url.contains("/outbox")
     }
+
+    private suspend fun trySyncCalendarMetadata(
+        accountId: AccountId,
+        credentials: DavAccount,
+    ): Boolean = runCatching {
+        syncCalendarMetadata(accountId, credentials)
+    }.cancellable().onFailure {
+        if (it is RustNetworkException || it is Error) throw it
+
+        crashReport.capture(
+            message = "Skip account",
+            exception = it,
+            data = mapOf(accountId.toLog()),
+        )
+    }.isSuccess
 
     private data class EventSyncDiff(
         val upsertUrls: List<String>,

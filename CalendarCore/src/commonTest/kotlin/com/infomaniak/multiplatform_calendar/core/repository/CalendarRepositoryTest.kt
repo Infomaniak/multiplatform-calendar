@@ -32,12 +32,12 @@ import com.infomaniak.multiplatform_calendar.core.data.repository.LocalSettingsR
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarType
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
-import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRuleFailureReason
 import com.infomaniak.multiplatform_calendar.core.domain.model.settings.CalendarNotificationSettings
 import com.infomaniak.multiplatform_calendar.core.domain.model.settings.NotificationTopic
 import com.infomaniak.multiplatform_calendar.core.extensions.toICalUtcDateTime
 import com.infomaniak.multiplatform_calendar.core.utils.DatabaseProviderFactory
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.CalendarSyncRemoteSource
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.RustNetworkException
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.DavAccount
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteCalendarEdit
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteDavCalendar
@@ -52,12 +52,14 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteImpo
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceId
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteReplyScope
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteVeventSeed
+import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recurrenceRule.RecurrenceRuleFailureReason
 import com.infomaniak.multiplatform_core.account.domain.model.AccountId
 import com.infomaniak.multiplatform_core.crashreport.NoOpCrashReport
 import com.infomaniak.multiplatform_core.crashreport.RecordingCrashReport
 import com.infomaniak.multiplatform_core.organisations.domain.model.OrganisationId
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -66,10 +68,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.IOException
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -225,6 +229,107 @@ class CalendarRepositoryTest : RobolectricTestsBase() {
         syncJob.join()
 
         assertNull(database.calendarDao().findById(CalendarId(calendarUrl)))
+    }
+
+    @Test
+    fun syncEvents_metadataFailureSkipsAccountAndReportsIt() = runTest {
+        val accountId = AccountId(13)
+        database.accountDao().insert(AccountEntity(accountId))
+        val remote = FakeCalendarSyncRemoteSource(
+            calendars = listOf(RemoteDavCalendar(url = "https://dav.example/cal/should-not-sync/", displayName = "Cal")),
+        ).apply {
+            onDiscover = { throw IOException("metadata unavailable") }
+        }
+        val crashReport = RecordingCrashReport()
+        val repository = CalendarRepository(
+            caldavClient = remote,
+            accountDao = database.accountDao(),
+            calendarDao = database.calendarDao(),
+            crashReport = crashReport,
+            eventDao = database.eventDao(),
+        )
+
+        repository.syncEvents(accountId, fakeCredentials())
+
+        assertEquals(0, remote.syncCollectionCallsByCalendar.size)
+        assertEquals(1, crashReport.exceptionCaptures.size)
+        assertEquals("Skip account", crashReport.exceptionCaptures.single().message)
+    }
+
+    @Test
+    fun syncEvents_networkMetadataFailurePropagates() = runTest {
+        val accountId = AccountId(14)
+        database.accountDao().insert(AccountEntity(accountId))
+        val remote = FakeCalendarSyncRemoteSource(calendars = emptyList()).apply {
+            onDiscover = { throw RustNetworkException("network unavailable", IOException("offline")) }
+        }
+        val crashReport = RecordingCrashReport()
+        val repository = CalendarRepository(
+            caldavClient = remote,
+            accountDao = database.accountDao(),
+            calendarDao = database.calendarDao(),
+            crashReport = crashReport,
+            eventDao = database.eventDao(),
+        )
+
+        assertFailsWith<RustNetworkException> {
+            repository.syncEvents(accountId, fakeCredentials())
+        }
+        assertEquals(0, crashReport.exceptionCaptures.size)
+    }
+
+    @Test
+    fun syncEvents_cancellationAndFatalMetadataFailurePropagate() = runTest {
+        val accountId = AccountId(15)
+        database.accountDao().insert(AccountEntity(accountId))
+        val cancelledRepository = CalendarRepository(
+            caldavClient = FakeCalendarSyncRemoteSource(calendars = emptyList()).apply {
+                onDiscover = { throw CancellationException("cancelled") }
+            },
+            accountDao = database.accountDao(),
+            calendarDao = database.calendarDao(),
+            crashReport = NoOpCrashReport,
+            eventDao = database.eventDao(),
+        )
+        assertFailsWith<CancellationException> {
+            cancelledRepository.syncEvents(accountId, fakeCredentials())
+        }
+
+        val fatalRepository = CalendarRepository(
+            caldavClient = FakeCalendarSyncRemoteSource(calendars = emptyList()).apply {
+                onDiscover = { throw AssertionError("fatal") }
+            },
+            accountDao = database.accountDao(),
+            calendarDao = database.calendarDao(),
+            crashReport = NoOpCrashReport,
+            eventDao = database.eventDao(),
+        )
+        assertFailsWith<AssertionError> {
+            fatalRepository.syncEvents(accountId, fakeCredentials())
+        }
+    }
+
+    @Test
+    fun downloadEventsByRange_metadataFailureSkipsAccount() = runTest {
+        val accountId = AccountId(16)
+        database.accountDao().insert(AccountEntity(accountId))
+        val calendarUrl = "https://dav.example/cal/should-not-download/"
+        val remote = FakeCalendarSyncRemoteSource(
+            calendars = listOf(RemoteDavCalendar(url = calendarUrl, displayName = "Cal")),
+        ).apply {
+            onDiscover = { throw IOException("metadata unavailable") }
+        }
+        val repository = repositoryWith(remote)
+
+        repository.downloadEventsByRange(
+            accountId,
+            fakeCredentials(),
+            Instant.parse("2026-06-15T00:00:00Z"),
+            Instant.parse("2026-06-16T00:00:00Z"),
+        )
+
+        assertEquals(0, remote.fullRangeRequestCount)
+        assertEquals(emptyList(), remote.rangedCalendarUrls)
     }
 
     private fun repositoryWith(remote: CalendarSyncRemoteSource) = CalendarRepository(

@@ -24,6 +24,7 @@ import com.infomaniak.multiplatform_calendar.core.data.local.dao.CalendarDao
 import com.infomaniak.multiplatform_calendar.core.data.local.dao.EventDao
 import com.infomaniak.multiplatform_calendar.core.data.local.dao.SettingsDao
 import com.infomaniak.multiplatform_calendar.core.data.local.getCalendarDatabase
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.CalendarSyncRemoteSource
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Provides
@@ -34,7 +35,10 @@ public interface DatabaseModule {
 
     @SingleIn(AppScope::class)
     @Provides
-    private fun provideDatabase(databaseProvider: DatabaseProvider): CalendarDatabase = databaseProvider.getCalendarDatabase()
+    private fun provideDatabase(
+        databaseProvider: DatabaseProvider,
+        caldavClient: CalendarSyncRemoteSource,
+    ): CalendarDatabase = databaseProvider.getCalendarDatabase(parseScheduledAbsence = caldavClient::parseScheduledAbsence)
 
     @Provides
     private fun provideAccountDao(database: CalendarDatabase): AccountDao = database.accountDao()

@@ -293,7 +293,7 @@ internal class CalendarRepository(
                         recurrence.hasRecurrence -> event.toOverrideEntities(entity.content.timing)
                         else -> emptyList()
                     }
-                    EventWithRawIcs(entity, event.icsData, overrides)
+                    EventWithRawIcs(entity, event.icsData, overrides, event.scheduledAbsence?.toEntity(entity.id))
                 }
             }.onFailure { crashReport.capture(message = "Skip event", exception = it, data = mapOf(event.toLog())) }
                 .getOrNull()

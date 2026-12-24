@@ -56,6 +56,7 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecu
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceChange.Unchanged
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceId
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteReplyScope
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteScheduledAbsence
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteVTimeZone
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteVeventSeed
 import kotlinx.coroutines.CoroutineDispatcher
@@ -89,6 +90,7 @@ import uniffi.caldav_bridge.OverrideRemoval
 import uniffi.caldav_bridge.RecurrenceChange
 import uniffi.caldav_bridge.RecurrenceIdSpec
 import uniffi.caldav_bridge.ReplyScope
+import uniffi.caldav_bridge.ScheduledAbsenceEntry
 import uniffi.caldav_bridge.VTimeZoneSpec
 import uniffi.caldav_bridge.VeventSeed
 import uniffi.caldav_bridge.AlarmEdit as RustAlarmEdit
@@ -103,6 +105,7 @@ import uniffi.caldav_bridge.deleteEvent as rustDeleteEvent
 import uniffi.caldav_bridge.discover as rustDiscover
 import uniffi.caldav_bridge.importEvent as rustImportEvent
 import uniffi.caldav_bridge.patchEventIcs as rustPatchEventIcs
+import uniffi.caldav_bridge.parseScheduledAbsence as rustParseScheduledAbsence
 import uniffi.caldav_bridge.prepareImportIcs as rustPrepareImportIcs
 import uniffi.caldav_bridge.setParticipationStatus as rustSetParticipationStatus
 import uniffi.caldav_bridge.splitIcs as rustSplitIcs
@@ -293,6 +296,9 @@ internal class RustCaldavBridge(
             throw e.toCaldavBridgeException("splitIcs")
         }
     }
+
+    override fun parseScheduledAbsence(icsData: String): RemoteScheduledAbsence? =
+        rustParseScheduledAbsence(icsData = icsData)?.toRemote()
 
     override suspend fun prepareImportIcs(icsData: String, cleanup: RemoteImportCleanup): RemoteDavEvent =
         withContext(cpuDispatcher) {
@@ -495,6 +501,15 @@ private fun EventEntry.toRemoteEvent() = RemoteDavEvent(
     exDates = exdates.map(IcalDateValueEntry::toRemote),
     content = content.toRemote(),
     overrides = overrides.map(EventOverrideEntry::toRemote),
+    scheduledAbsence = scheduledAbsence?.toRemote(),
+)
+
+private fun ScheduledAbsenceEntry.toRemote() = RemoteScheduledAbsence(
+    id = id,
+    statusEmoji = statusEmoji,
+    statusText = statusText,
+    autoReplyContent = autoReplyContent,
+    autoDeclineInvitation = autoDeclineInvitation,
 )
 
 private fun EventOverrideEntry.toRemote() = RemoteDavEventOverride(

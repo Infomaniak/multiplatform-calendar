@@ -30,6 +30,8 @@ data class RemoteDavEvent(
     val content: RemoteDavEventContent,
     /** Sibling VEVENTs carrying a `RECURRENCE-ID`. */
     val overrides: List<RemoteDavEventOverride> = emptyList(),
+    /** Read on the master VEVENT only. */
+    val scheduledAbsence: RemoteScheduledAbsence? = null,
 )
 
 /** The VEVENT properties a master and its detached overrides define alike. */

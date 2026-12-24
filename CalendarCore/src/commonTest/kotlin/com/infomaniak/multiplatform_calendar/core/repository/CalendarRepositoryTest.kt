@@ -85,7 +85,7 @@ class CalendarRepositoryTest : RobolectricTestsBase() {
     @BeforeTest
     fun setUp() {
         val databaseConfig = DatabaseProviderFactory.createTestDatabaseConfig()
-        database = databaseConfig.getCalendarDatabase(driver = DatabaseProviderFactory.driver(), inMemory = true)
+        database = databaseConfig.getCalendarDatabase(driver = DatabaseProviderFactory.driver(), inMemory = true) { null }
     }
 
     @AfterTest
@@ -981,6 +981,7 @@ class CalendarRepositoryTest : RobolectricTestsBase() {
         override suspend fun buildEventIcs(edit: RemoteEventEdit, seed: RemoteVeventSeed?) = error("not used")
         override suspend fun splitIcs(icsData: String) = error("not used")
         override suspend fun prepareImportIcs(icsData: String, cleanup: RemoteImportCleanup) = error("not used")
+        override fun parseScheduledAbsence(icsData: String) = error("not used")
         override suspend fun upsertOverrideIcs(
             icsData: String,
             recurrenceId: RemoteRecurrenceId,

@@ -17,21 +17,27 @@
  */
 package com.infomaniak.multiplatform_calendar.core.data.local.entity
 
-/** The three tables a synced event spreads over, ready to be written in a single transaction. */
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
+
 internal data class EventUpsertBatch(
     val events: List<EventEntity>,
     val rawIcs: List<EventRawIcsEntity>,
     val overrides: List<EventOverrideEntity>,
+    val absences: List<AbsenceEntity>,
+    val eventIdsWithoutAbsence: List<EventId>,
 )
 
 internal fun List<EventWithRawIcs>.toUpsertBatch(): EventUpsertBatch {
     val events = ArrayList<EventEntity>(size)
     val rawIcs = ArrayList<EventRawIcsEntity>(size)
     val overrides = ArrayList<EventOverrideEntity>()
+    val absences = ArrayList<AbsenceEntity>()
+    val eventIdsWithoutAbsence = ArrayList<EventId>()
     for (item in this) {
         events += item.event
         rawIcs += EventRawIcsEntity(eventId = item.event.id, rawIcs = item.rawIcs)
         overrides += item.overrides
+        if (item.absence == null) eventIdsWithoutAbsence += item.event.id else absences += item.absence
     }
-    return EventUpsertBatch(events, rawIcs, overrides)
+    return EventUpsertBatch(events, rawIcs, overrides, absences, eventIdsWithoutAbsence)
 }

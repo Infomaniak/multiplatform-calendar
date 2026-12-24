@@ -63,7 +63,7 @@ class SettingsManagerTest : RobolectricTestsBase() {
     @BeforeTest
     fun setUp() {
         database = DatabaseProviderFactory.createTestDatabaseConfig()
-            .getCalendarDatabase(driver = DatabaseProviderFactory.driver(), inMemory = true)
+            .getCalendarDatabase(driver = DatabaseProviderFactory.driver(), inMemory = true) { null }
         accountRepository = AccountRepository(
             accountDao = database.accountDao(),
             authDataSource = AuthDataSource(HttpClient(MockEngine { error("AuthDataSource must not be called in this test") })),

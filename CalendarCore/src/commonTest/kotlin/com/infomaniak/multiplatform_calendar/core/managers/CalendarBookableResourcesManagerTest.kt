@@ -52,7 +52,7 @@ class CalendarBookableResourcesManagerTest : RobolectricTestsBase() {
     @BeforeTest
     fun setUp() {
         database = DatabaseProviderFactory.createTestDatabaseConfig()
-            .getCalendarDatabase(driver = DatabaseProviderFactory.driver(), inMemory = true)
+            .getCalendarDatabase(driver = DatabaseProviderFactory.driver(), inMemory = true) { null }
         val calendarRepository = CalendarRepository(
             caldavClient = FakeCaldavClient(),
             accountDao = database.accountDao(),

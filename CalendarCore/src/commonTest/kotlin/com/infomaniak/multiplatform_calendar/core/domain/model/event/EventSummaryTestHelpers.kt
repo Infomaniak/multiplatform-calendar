@@ -37,6 +37,7 @@ internal fun Event.toSummary(accountEmails: List<String> = listOf("me@example.co
     myStatus = content.attendees.firstOrNull { attendee ->
         accountEmails.any { it.equals(attendee.email, ignoreCase = true) }
     }?.status,
+    kind = (kind as? EventKind.Absence)?.let { EventSummaryKind.Absence(it.statusEmoji) } ?: EventSummaryKind.Standard,
     canEdit = canEdit,
 )
 

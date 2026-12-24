@@ -68,7 +68,7 @@ class SyncedSettingsRepositoryTest : RobolectricTestsBase() {
     @BeforeTest
     fun setUp() {
         database = DatabaseProviderFactory.createTestDatabaseConfig()
-            .getCalendarDatabase(driver = DatabaseProviderFactory.driver(), inMemory = true)
+            .getCalendarDatabase(driver = DatabaseProviderFactory.driver(), inMemory = true) { null }
     }
 
     @AfterTest

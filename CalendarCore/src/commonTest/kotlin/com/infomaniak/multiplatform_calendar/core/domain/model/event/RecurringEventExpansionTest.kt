@@ -395,6 +395,7 @@ class RecurringEventExpansionTest {
                 ),
             ),
             calendarSourceColor = CalendarSourceColor(0xFF2196F3.toInt()),
+            kind = EventKind.Standard,
             canEdit = true,
         )
 
@@ -434,6 +435,7 @@ class RecurringEventExpansionTest {
                 ),
             ),
             calendarSourceColor = CalendarSourceColor(0xFF2196F3.toInt()),
+            kind = EventKind.Standard,
             canEdit = true,
         )
 
@@ -678,6 +680,7 @@ class RecurringEventExpansionTest {
             ),
         ),
         calendarSourceColor = CalendarSourceColor(0xFF2196F3.toInt()),
+        kind = EventKind.Standard,
         canEdit = true,
     )
 

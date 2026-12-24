@@ -109,6 +109,7 @@ internal fun overrideDomainWiringFixture(): OverrideDomainWiringFixture {
                 color = null,
             ),
             overrides = listOf(override),
+            absence = null,
         ),
         occurrenceId = OccurrenceId.Recurrence(masterId = masterId, recurrenceKey = recurrenceKey),
         rule = rule,

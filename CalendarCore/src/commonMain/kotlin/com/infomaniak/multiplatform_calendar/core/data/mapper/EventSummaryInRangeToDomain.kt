@@ -23,6 +23,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.Calendar
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventColors
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventSummary
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventSummaryKind
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventWithOverrides
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.EventSummaryWithAlarms
@@ -32,13 +33,15 @@ import com.infomaniak.multiplatform_calendar.recurrence.domain.model.event.recur
 
 internal fun EventSummaryInRange.toDomain(): EventWithOverrides<EventSummary> {
     val calendarSourceColor = CalendarColors.from(calendarColorArgb).sourceColor
-    val canEdit = calendarAccessLevel.canWrite
+    val kind = absence?.let { EventSummaryKind.Absence(it.statusEmoji) } ?: EventSummaryKind.Standard
+    val canEdit = calendarAccessLevel.canWrite && kind is EventSummaryKind.Standard
     return EventWithOverrides(
         master = content.toDomain(
             occurrenceId = OccurrenceId.Master(id),
             calendarId = calendarId,
             calendarSourceColor = calendarSourceColor,
             accountEmails = accountEmails,
+            kind = kind,
             canEdit = canEdit,
             recurrenceRule = rrule,
             rDates = rDates,
@@ -50,6 +53,7 @@ internal fun EventSummaryInRange.toDomain(): EventWithOverrides<EventSummary> {
                 calendarId = calendarId,
                 calendarSourceColor = calendarSourceColor,
                 accountEmails = accountEmails,
+                kind = kind,
                 canEdit = canEdit,
                 isRecurring = true,
             )
@@ -75,6 +79,7 @@ private fun EventSummaryContent.toDomain(
     calendarId: CalendarId,
     calendarSourceColor: Int,
     accountEmails: List<String>,
+    kind: EventSummaryKind,
     canEdit: Boolean,
     recurrenceRule: RecurrenceRule? = null,
     rDates: List<IcalDateValue> = emptyList(),
@@ -96,5 +101,6 @@ private fun EventSummaryContent.toDomain(
     myStatus = attendees.firstOrNull { attendee ->
         accountEmails.any { it.equals(attendee.email, ignoreCase = true) }
     }?.status,
+    kind = kind,
     canEdit = canEdit,
 )

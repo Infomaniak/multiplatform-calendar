@@ -17,6 +17,7 @@
  */
 package com.infomaniak.multiplatform_calendar.core.data.mapper
 
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.AbsenceEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventContentEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventEntity
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.Calendar
@@ -24,6 +25,7 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.Calendar
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Event
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventContentData
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventId
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventKind
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventSourceColor
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceId
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.recurrence.IcalDateValue
@@ -34,10 +36,12 @@ import kotlinx.datetime.toInstant
 
 internal fun EventEntity.toDomain(
     calendar: Calendar,
+    absence: AbsenceEntity?,
 ): Event = content.toDomain(
     masterEventId = id,
     occurrenceId = OccurrenceId.Master(id),
     calendar = calendar,
+    kind = absence?.toDomain() ?: EventKind.Standard,
     recurrenceRule = rrule,
     rDates = rDates,
     exDates = exDates,
@@ -51,6 +55,7 @@ internal fun EventContentEntity.toDomain(
     masterEventId: EventId,
     occurrenceId: OccurrenceId,
     calendar: Calendar,
+    kind: EventKind,
     recurrenceRule: RecurrenceRule? = null,
     rDates: List<IcalDateValue> = emptyList(),
     exDates: List<IcalDateValue> = emptyList(),
@@ -61,7 +66,16 @@ internal fun EventContentEntity.toDomain(
     accountId = calendar.accountId,
     content = toContent(recurrenceRule = recurrenceRule, rDates = rDates, exDates = exDates),
     calendarSourceColor = CalendarSourceColor(calendar.colors.sourceColor),
-    canEdit = calendar.accessLevel.canWrite,
+    kind = kind,
+    canEdit = calendar.accessLevel.canWrite && kind is EventKind.Standard,
+)
+
+private fun AbsenceEntity.toDomain() = EventKind.Absence(
+    id = absenceId,
+    statusEmoji = statusEmoji,
+    statusText = statusText,
+    autoReplyContent = autoReplyContent,
+    autoDeclineInvitation = autoDeclineInvitation,
 )
 
 internal fun EventContentEntity.toContent(

@@ -20,7 +20,6 @@ package com.infomaniak.multiplatform_calendar.core.data.mapper
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.EventOverrideEntity
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.Calendar
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.Event
-import com.infomaniak.multiplatform_calendar.core.domain.model.event.EventTiming
 import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceId
 
 /**
@@ -33,14 +32,15 @@ import com.infomaniak.multiplatform_calendar.core.domain.model.event.OccurrenceI
  */
 internal fun EventOverrideEntity.toDomain(
     calendar: Calendar,
-    masterTiming: EventTiming,
+    master: Event,
 ): Event = content.toDomain(
     masterEventId = masterId,
     occurrenceId = OccurrenceId.Recurrence(masterId, recurrenceKey),
     calendar = calendar,
-    recurrenceRule = masterTiming.recurrenceRule,
-    rDates = masterTiming.rDates,
-    exDates = masterTiming.exDates,
+    kind = master.kind,
+    recurrenceRule = master.timing.recurrenceRule,
+    rDates = master.timing.rDates,
+    exDates = master.timing.exDates,
 ).copy(
-    recurrenceMasterBounds = masterTiming.bounds,
+    recurrenceMasterBounds = master.timing.bounds,
 )

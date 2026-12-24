@@ -35,6 +35,7 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteImpo
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceChange
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceId
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteReplyScope
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteScheduledAbsence
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteVeventSeed
 
 /** Fake remote source: records create/delete calls and returns [patchedEvent] for patch/build,
@@ -129,6 +130,8 @@ internal class FakeCaldavClient : CalendarSyncRemoteSource {
 
     override suspend fun splitIcs(icsData: String): RemoteIcsSplit =
         RemoteIcsSplit(splitEvents, skippedDuplicateCount = splitDuplicateCount, unreadableCount = splitUnreadableCount)
+
+    override fun parseScheduledAbsence(icsData: String): RemoteScheduledAbsence? = null
 
     override suspend fun prepareImportIcs(icsData: String, cleanup: RemoteImportCleanup): RemoteDavEvent {
         importCleanups += cleanup

@@ -30,6 +30,7 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteImpo
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteVeventSeed
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecurrenceId
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteReplyScope
+import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteScheduledAbsence
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -111,6 +112,9 @@ interface CalendarSyncRemoteSource {
      * its `ORGANIZER` and `ATTENDEE`s `SCHEDULE-AGENT=CLIENT`. No network.
      */
     suspend fun prepareImportIcs(icsData: String, cleanup: RemoteImportCleanup): RemoteDavEvent
+
+    /** Read [RemoteDavEvent.scheduledAbsence] from a stored iCS, `null` when unreadable. Blocking, no network. */
+    fun parseScheduledAbsence(icsData: String): RemoteScheduledAbsence?
 
     /**
      * Add — or replace — the VEVENT overriding the instance [recurrenceId] designates, inside the same

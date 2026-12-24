@@ -41,8 +41,6 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
-internal const val MAX_DEFAULT_REMINDERS = 5
-
 @SingleIn(AppScope::class)
 @Inject
 internal class SyncedSettingsRepository(
@@ -66,17 +64,7 @@ internal class SyncedSettingsRepository(
     fun observeDefaultReminders(accountId: AccountId): Flow<List<DefaultReminder>> =
         settingsDao.observeDefaultReminders(accountId).map { rows -> rows.mapNotNull(DefaultReminderEntity::toDefaultReminderOrNull) }
 
-    fun validateReminders(reminders: List<DefaultReminder>) {
-        require(reminders.size <= MAX_DEFAULT_REMINDERS) { "At most $MAX_DEFAULT_REMINDERS default reminders: ${reminders.size}" }
-        reminders.forEach { reminder ->
-            require(reminder.action.isSupported()) { "The default reminder action must be display or email: ${reminder.action}" }
-            require(reminder.offset >= Duration.ZERO) { "The default reminder offset must not be negative: ${reminder.offset}" }
-            require(reminder.offset == reminder.offset.inWholeMinutes.minutes) {
-                "The default reminder offset must be whole minutes: ${reminder.offset}"
-            }
-            require(reminder.offset.inWholeMinutes <= Int.MAX_VALUE) { "The default reminder offset does not fit in Int minutes: ${reminder.offset}" }
-        }
-    }
+    fun validateReminders(reminders: List<DefaultReminder>) = requireValidDefaultReminders(reminders, minOffset = Duration.ZERO)
 
     /**
      * False, sending nothing, when [reminders] and the hidden ones exceed [MAX_DEFAULT_REMINDERS]. The cache refresh
@@ -136,9 +124,7 @@ internal class SyncedSettingsRepository(
     }
 }
 
-private fun DefaultReminderEntity.isUsable(): Boolean = minutesBefore >= 0 && AlarmAction.fromIcalString(type).isSupported()
-
-private fun AlarmAction.isSupported(): Boolean = this == AlarmAction.Display || this == AlarmAction.Email
+private fun DefaultReminderEntity.isUsable(): Boolean = minutesBefore >= 0 && AlarmAction.fromIcalString(type).isSupportedByDefaultReminders()
 
 private fun DefaultReminderEntity.toApi(): ApiDefaultReminder =
     ApiDefaultReminder(uuid = uuid, minutesBefore = minutesBefore, type = type, extra = extra)

@@ -24,7 +24,10 @@ import com.infomaniak.multiplatform_calendar.core.data.local.entity.CalendarEnti
 import com.infomaniak.multiplatform_calendar.core.data.local.getCalendarDatabase
 import com.infomaniak.multiplatform_calendar.core.data.repository.LocalSettingsRepository
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.AlarmAction
 import com.infomaniak.multiplatform_calendar.core.domain.model.settings.CalendarNotificationSettings
+import com.infomaniak.multiplatform_calendar.core.domain.model.settings.DefaultReminder
+import com.infomaniak.multiplatform_calendar.core.domain.model.settings.DefaultReminderId
 import com.infomaniak.multiplatform_calendar.core.domain.model.settings.NotificationTopic
 import com.infomaniak.multiplatform_calendar.core.utils.DatabaseProviderFactory
 import com.infomaniak.multiplatform_core.account.domain.model.AccountId
@@ -34,8 +37,12 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 
 class LocalSettingsRepositoryTest : RobolectricTestsBase() {
 
@@ -136,6 +143,58 @@ class LocalSettingsRepositoryTest : RobolectricTestsBase() {
         database.accountDao().delete(ACCOUNT_ID)
         seedAccount(ACCOUNT_ID)
         assertTrue(repository.observeAccountNotificationsEnabled(ACCOUNT_ID).first())
+    }
+
+    @Test
+    fun setAllDayDefaultReminders_isReadBackInOrderAndReplacesThePreviousOnes() = runTest {
+        seedAccount(ACCOUNT_ID)
+        seedAccount(OTHER_ACCOUNT_ID)
+        val reminders = listOf(
+            DefaultReminder(id = null, action = AlarmAction.Email, offset = 15.hours),
+            DefaultReminder(id = null, action = AlarmAction.Display, offset = -(9.hours)),
+        )
+
+        repository.setAllDayDefaultReminders(ACCOUNT_ID, listOf(DefaultReminder(id = null, action = AlarmAction.Display, offset = 1.days)))
+        repository.setAllDayDefaultReminders(ACCOUNT_ID, reminders)
+        repository.setAllDayDefaultReminders(OTHER_ACCOUNT_ID, reminders.take(1))
+
+        assertEquals(reminders, repository.observeAllDayDefaultReminders(ACCOUNT_ID).first())
+        assertEquals(reminders.take(1), repository.observeAllDayDefaultReminders(OTHER_ACCOUNT_ID).first())
+    }
+
+    @Test
+    fun deletingTheAccount_deletesItsAllDayDefaultReminders() = runTest {
+        seedAccount(ACCOUNT_ID)
+        repository.setAllDayDefaultReminders(ACCOUNT_ID, listOf(DefaultReminder(id = null, action = AlarmAction.Display, offset = 1.days)))
+
+        database.accountDao().delete(ACCOUNT_ID)
+
+        assertEquals(emptyList(), repository.observeAllDayDefaultReminders(ACCOUNT_ID).first())
+    }
+
+    @Test
+    fun validateAllDayReminders_acceptsOffsetsUpToTheEndOfTheFirstDay() {
+        repository.validateAllDayReminders(listOf(DefaultReminder(id = null, action = AlarmAction.Display, offset = -(1.days - 1.minutes))))
+
+        assertFailsWith<IllegalArgumentException> {
+            repository.validateAllDayReminders(listOf(DefaultReminder(id = null, action = AlarmAction.Display, offset = -(1.days))))
+        }
+    }
+
+    @Test
+    fun validateAllDayReminders_rejectsIds() {
+        assertFailsWith<IllegalArgumentException> {
+            repository.validateAllDayReminders(
+                listOf(DefaultReminder(id = DefaultReminderId("uuid"), action = AlarmAction.Display, offset = 1.days)),
+            )
+        }
+    }
+
+    @Test
+    fun validateAllDayReminders_rejectsMoreThanFiveReminders() {
+        val six = List(6) { DefaultReminder(id = null, action = AlarmAction.Display, offset = it.hours) }
+
+        assertFailsWith<IllegalArgumentException> { repository.validateAllDayReminders(six) }
     }
 
     private suspend fun seedAccount(accountId: AccountId) = database.accountDao().insert(AccountEntity(accountId))

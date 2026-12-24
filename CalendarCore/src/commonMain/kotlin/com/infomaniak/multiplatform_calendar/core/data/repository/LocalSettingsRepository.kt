@@ -18,11 +18,14 @@
 package com.infomaniak.multiplatform_calendar.core.data.repository
 
 import com.infomaniak.multiplatform_calendar.core.data.local.dao.SettingsDao
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.AllDayDefaultReminderEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.CalendarDisabledNotificationTopicEntity
 import com.infomaniak.multiplatform_calendar.core.data.mapper.column
 import com.infomaniak.multiplatform_calendar.core.data.mapper.toDomain
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarId
+import com.infomaniak.multiplatform_calendar.core.domain.model.event.alarm.AlarmAction
 import com.infomaniak.multiplatform_calendar.core.domain.model.settings.CalendarNotificationSettings
+import com.infomaniak.multiplatform_calendar.core.domain.model.settings.DefaultReminder
 import com.infomaniak.multiplatform_calendar.core.domain.model.settings.NotificationTopic
 import com.infomaniak.multiplatform_core.account.domain.model.AccountId
 import dev.zacsweers.metro.AppScope
@@ -30,6 +33,8 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
 
 @SingleIn(AppScope::class)
 @Inject
@@ -60,4 +65,24 @@ internal class LocalSettingsRepository(private val settingsDao: SettingsDao) {
             settingsDao.insertDisabledNotificationTopic(CalendarDisabledNotificationTopicEntity(calendarId, topic.column))
         }
     }
+
+    fun observeAllDayDefaultReminders(accountId: AccountId): Flow<List<DefaultReminder>> {
+        return settingsDao.observeAllDayDefaultReminders(accountId).map { rows -> rows.map(AllDayDefaultReminderEntity::toDefaultReminder) }
+    }
+
+    /** An all-day event starts at midnight, so its reminders may fire up to the end of its first day. */
+    fun validateAllDayReminders(reminders: List<DefaultReminder>) {
+        requireValidDefaultReminders(reminders, minOffset = -(1.days - 1.minutes))
+        reminders.forEach { require(it.id == null) { "An all-day default reminder has no id: ${it.id}" } }
+    }
+
+    suspend fun setAllDayDefaultReminders(accountId: AccountId, reminders: List<DefaultReminder>) {
+        val entities = reminders.mapIndexed { position, reminder ->
+            AllDayDefaultReminderEntity(accountId, position, reminder.offset.inWholeMinutes.toInt(), reminder.action.toIcalString())
+        }
+        settingsDao.replaceAllDayDefaultReminders(accountId, entities)
+    }
 }
+
+private fun AllDayDefaultReminderEntity.toDefaultReminder(): DefaultReminder =
+    DefaultReminder(id = null, action = AlarmAction.fromIcalString(type), offset = minutesBefore.minutes)

@@ -112,40 +112,57 @@ public class SettingsManager internal constructor(
         }
     }
 
-    public fun observeDefaultReminders(accountId: AccountId): Flow<List<DefaultReminder>> {
-        return sdkCaller.flow(operation = "observe default reminders", accountId.toLog()) {
-            syncedSettingsRepository.observeDefaultReminders(accountId)
+    /** With [isAllDay], the reminders of all-day events, stored on the device only and without [DefaultReminder.id]. */
+    public fun observeDefaultReminders(accountId: AccountId, isAllDay: Boolean): Flow<List<DefaultReminder>> {
+        return sdkCaller.flow(operation = "observe default reminders", accountId.toLog(), "isAllDay" to "$isAllDay") {
+            observeRemindersOf(accountId, isAllDay)
         }
     }
 
     /**
-     * @throws IllegalArgumentException on an action other than display or email, an offset that is negative, not whole
-     * minutes or beyond `Int` minutes, or more than 5 reminders counting those hidden from [observeDefaultReminders].
+     * @throws IllegalArgumentException on an action other than display or email, an offset not whole minutes or beyond
+     * `Int` minutes, or more than 5 reminders, counting those hidden from [observeDefaultReminders]. Also on a negative
+     * offset or, with [isAllDay], on an offset of a day or more after the start or a [DefaultReminder.id].
      */
     @Throws(CancellationException::class, IllegalArgumentException::class, CalendarSdkException::class)
-    public suspend fun setDefaultReminders(accountId: AccountId, reminders: List<DefaultReminder>): Unit =
+    public suspend fun setDefaultReminders(accountId: AccountId, reminders: List<DefaultReminder>, isAllDay: Boolean): Unit =
         withContext(Dispatchers.Default) {
-            syncedSettingsRepository.validateReminders(reminders)
-            val isWithinLimit = sdkCaller(operation = "set default reminders", accountId.toLog()) {
-                syncedSettingsRepository.setDefaultReminders(accountId, reminders)
+            if (isAllDay) {
+                localSettingsRepository.validateAllDayReminders(reminders)
+                sdkCaller(operation = "set all-day default reminders", accountId.toLog()) {
+                    localSettingsRepository.setAllDayDefaultReminders(accountId, reminders)
+                }
+            } else {
+                syncedSettingsRepository.validateReminders(reminders)
+                val isWithinLimit = sdkCaller(operation = "set default reminders", accountId.toLog()) {
+                    syncedSettingsRepository.setDefaultReminders(accountId, reminders)
+                }
+                require(isWithinLimit) {
+                    "At most $MAX_DEFAULT_REMINDERS default reminders, counting those hidden from observeDefaultReminders"
+                }
             }
-            require(isWithinLimit) { "At most $MAX_DEFAULT_REMINDERS default reminders, counting those hidden from observeDefaultReminders" }
         }
 
     /** Without [EventAlarm.id]: they are not alarms of an event yet. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    public fun observeDefaultAlarms(calendarId: CalendarId): Flow<List<EventAlarm>> {
-        return sdkCaller.flow(operation = "observe default alarms", calendarId.toLog()) {
+    public fun observeDefaultAlarms(calendarId: CalendarId, isAllDay: Boolean): Flow<List<EventAlarm>> {
+        return sdkCaller.flow(operation = "observe default alarms", calendarId.toLog(), "isAllDay" to "$isAllDay") {
             calendarRepository.observeCalendar(calendarId)
                 .map { it?.accountId }
                 .distinctUntilChanged()
                 .flatMapLatest { accountId ->
                     accountId
-                        ?.let(syncedSettingsRepository::observeDefaultReminders)
+                        ?.let { observeRemindersOf(it, isAllDay) }
                         ?.map { reminders -> reminders.map(::toEventAlarm) }
                         ?: flowOf(emptyList())
                 }
         }
+    }
+
+    private fun observeRemindersOf(accountId: AccountId, isAllDay: Boolean): Flow<List<DefaultReminder>> = if (isAllDay) {
+        localSettingsRepository.observeAllDayDefaultReminders(accountId)
+    } else {
+        syncedSettingsRepository.observeDefaultReminders(accountId)
     }
 
     private fun toEventAlarm(reminder: DefaultReminder): EventAlarm = EventAlarm(

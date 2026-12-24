@@ -34,6 +34,7 @@ import com.infomaniak.multiplatform_calendar.core.data.local.dao.EventDao
 import com.infomaniak.multiplatform_calendar.core.data.local.dao.SettingsDao
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.AccountEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.AccountSettingsEntity
+import com.infomaniak.multiplatform_calendar.core.data.local.entity.AllDayDefaultReminderEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.CalendarDisabledNotificationTopicEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.CalendarEntity
 import com.infomaniak.multiplatform_calendar.core.data.local.entity.CalendarSettingsEntity
@@ -54,7 +55,7 @@ import com.infomaniak.multiplatform_core.organisations.data.local.entity.Organis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 
-internal const val CALENDAR_DATABASE_VERSION = 8
+internal const val CALENDAR_DATABASE_VERSION = 9
 
 internal expect class DatabaseProvider {
     fun getRoomDatabaseBuilder(inMemory: Boolean): RoomDatabase.Builder<CalendarDatabase>
@@ -75,6 +76,7 @@ internal fun DatabaseProvider.getCalendarDatabase(
     entities = [
         AccountEntity::class,
         AccountSettingsEntity::class,
+        AllDayDefaultReminderEntity::class,
         CalendarEntity::class,
         CalendarSettingsEntity::class,
         CalendarDisabledNotificationTopicEntity::class,
@@ -97,6 +99,7 @@ internal fun DatabaseProvider.getCalendarDatabase(
         AutoMigration(from = 5, to = 6),
         AutoMigration(from = 6, to = 7, spec = BackfillEventUidsMigrationSpec::class),
         AutoMigration(from = 7, to = 8),
+        AutoMigration(from = 8, to = 9),
     ],
 )
 @ColumnTypeConverters(CalendarTypeConverters::class)

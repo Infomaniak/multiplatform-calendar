@@ -13,6 +13,7 @@ xcuserdata
 /release/
 *.mx
 *.lock
+!/CalendarKmpDav/rust/caldav_bridge/Cargo.lock
 /Core/schemas/
 
 # Rust build artifacts

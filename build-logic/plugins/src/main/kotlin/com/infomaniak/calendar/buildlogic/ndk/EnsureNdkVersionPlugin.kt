@@ -40,7 +40,7 @@ import java.io.File
  *
  * ```kotlin
  * ensureNdkVersion {
- *     minimumVersion = "30.0.14904198"
+ *     minimumVersion = "30.0.16248370"
  * }
  *
  * cargo {

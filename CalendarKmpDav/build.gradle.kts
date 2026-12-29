@@ -15,6 +15,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+import dev.oxikt.gradle.plugin.dsl.BuildMode
+
 plugins {
     alias(kmpCalendar.plugins.android.kmp.library)
     alias(kmpCalendar.plugins.ensureNdkVersion)
@@ -22,18 +24,11 @@ plugins {
     alias(kmpCalendar.plugins.kotlin.serialization)
     alias(kmpCalendar.plugins.ksp)
     alias(kmpCalendar.plugins.metro)
-    alias(kmpCalendar.plugins.ubique.uniffi)
+    alias(kmpCalendar.plugins.oxikt)
     id("infomaniak.publishPlugin")
 }
 
 uniffi {
-    // The plugin defaults to HEAD of the bindgen repository; pin it to the plugin's own tag so
-    // the generated bindings are reproducible and stay in sync with the runtime.
-    bindgenFromGitTag(
-        repository = "https://github.com/UbiqueInnovation/uniffi-kotlin-multiplatform-bindings.git",
-        tag = "v${kmpCalendar.versions.ubiqueUniffi.get()}",
-    )
-
     generateFromLibrary()
 }
 
@@ -44,11 +39,14 @@ ensureNdkVersion {
 }
 
 cargo {
+    // A single crate has nothing to share between modules, while the default workspace mode adds a
+    // debug build per Kotlin/Native target just to probe the linker options.
+    buildMode = BuildMode.Individual
     packageDirectory = layout.projectDirectory.dir("rust/caldav_bridge")
     // `com.android.kotlin.multiplatform.library` has no `ndkVersion` of its own, so the NDK the
     // Android targets are cross-compiled with is set here instead.
     //
-    // It must come from `resolvedVersion` rather than be repeated as a literal: the UniFFI plugin
+    // It must come from `resolvedVersion` rather than be repeated as a literal: the OxiKT plugin
     // silently falls back to the newest installed NDK when the requested one is missing, so a
     // hardcoded version would produce a green build against an unintended toolchain. Reading the
     // resolved value is also what triggers the install when nothing satisfies the minimum.

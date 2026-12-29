@@ -19,11 +19,11 @@ package com.infomaniak.multiplatform_calendar.data.remote.caldav
 
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.DavAccount
 import com.infomaniak.multiplatform_core.network.NetworkSettings
+import dev.oxikt.caldav_bridge.DavClientConfig as RustDavClientConfig
+import dev.oxikt.caldav_bridge.configureDavClient as rustConfigureDavClient
+import dev.oxikt.caldav_bridge.evictDavClients as rustEvictDavClients
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import uniffi.caldav_bridge.DavClientConfig as RustDavClientConfig
-import uniffi.caldav_bridge.configureDavClient as rustConfigureDavClient
-import uniffi.caldav_bridge.evictDavClients as rustEvictDavClients
 
 /**
  * Tunables applied to every CalDAV connection opened by the bridge. Install with

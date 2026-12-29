@@ -48,7 +48,7 @@ import java.io.File
  * }
  * ```
  *
- * Wiring `resolvedVersion` is what makes the check effective: `ch.ubique.uniffi.plugin` silently
+ * Wiring `resolvedVersion` is what makes the check effective: `dev.oxikt.gradle.plugin` silently
  * falls back to the newest installed NDK when the requested one is missing, so a missing NDK would
  * otherwise produce a green build against an unintended — possibly pre-16 KB-page — toolchain.
  */

@@ -35,6 +35,6 @@ plugins {
     alias(kmpCalendar.plugins.ksp) apply false
     alias(kmpCalendar.plugins.metro) apply false
     alias(kmpCalendar.plugins.skie) apply false
-    alias(kmpCalendar.plugins.ubique.uniffi) apply false
+    alias(kmpCalendar.plugins.oxikt) apply false
 }
 

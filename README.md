@@ -380,14 +380,14 @@ iCalendar data is parsed into typed fields using the [icalendar](https://docs.rs
 *Extra CalDAV properties* below).
 
 The Rust → Kotlin/Swift bridge is handled automatically
-by [uniffi-kotlin-multiplatform-bindings](https://github.com/UbiqueInnovation/uniffi-kotlin-multiplatform-bindings)
+by [OxiKT](https://github.com/UbiqueInnovation/oxikt) (formerly uniffi-kotlin-multiplatform-bindings)
 + [UniFFI](https://mozilla.github.io/uniffi-rs/) — no manual JNI, cinterop, or JSON serialization needed.
 
 ```
 Kotlin/Swift  ←──UniFFI bindings──→  Rust lib.rs  →  fast-dav-rs (CalDAV)  →  icalendar (parsing)
 ```
 
-Rust compilation and binding generation are integrated into the Gradle build via the single `ch.ubique.uniffi.plugin`
+Rust compilation and binding generation are integrated into the Gradle build via the single `dev.oxikt.gradle.plugin`
 plugin. No separate build step is required — just run `./gradlew assembleAndroidMain`.
 
 > ℹ️ The Android ABIs shipped are `arm64-v8a`, `armeabi-v7a` and `x86_64`. The 32-bit `x86` ABI is **not** supported by the
@@ -484,7 +484,7 @@ Apple alike). It defaults to `true` in `gradle.properties`, because a debug buil
 `strip = true` in the Cargo release profile only pays off on **Android**, where the shipped artifact is the `cdylib`
 itself: it drops the `.so` symbol table while keeping the dynamic export table, so UniFFI's symbol lookups still resolve
 (AAR: 8.0 MB → 6.5 MB). On **Apple** it changes nothing, because the shipped artifact is not the crate's own output —
-the `.a` must keep its symbols to be linked into the framework. This is safe for binding generation too: the Ubique
+the `.a` must keep its symbols to be linked into the framework. This is safe for binding generation too: the OxiKT
 plugin builds a *separate host library* (`buildLibraryForBindings`) that uniffi-bindgen reads, so the per-target
 artifacts never need to be introspected.
 

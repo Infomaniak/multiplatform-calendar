@@ -17,7 +17,7 @@
  */
 package com.infomaniak.multiplatform_calendar.data.remote.caldav.model
 
-import uniffi.caldav_bridge.CalendarAccessLevel
+import dev.oxikt.caldav_bridge.CalendarAccessLevel
 
 data class RemoteDavCalendar(
     val url: String,

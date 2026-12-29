@@ -18,7 +18,7 @@
 package com.infomaniak.multiplatform_calendar.core.data.mapper
 
 import com.infomaniak.multiplatform_calendar.core.domain.model.calendar.CalendarAccessLevel
-import uniffi.caldav_bridge.CalendarAccessLevel as RemoteAccessLevel
+import dev.oxikt.caldav_bridge.CalendarAccessLevel as RemoteAccessLevel
 
 internal fun RemoteAccessLevel.toEntity(): CalendarAccessLevel = when (this) {
     RemoteAccessLevel.NONE -> CalendarAccessLevel.NONE

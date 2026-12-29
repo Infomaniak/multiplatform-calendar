@@ -58,58 +58,58 @@ import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteRecu
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteReplyScope
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteVTimeZone
 import com.infomaniak.multiplatform_calendar.data.remote.caldav.model.RemoteVeventSeed
+import dev.oxikt.caldav_bridge.AlarmEntry
+import dev.oxikt.caldav_bridge.AlarmRepetitionSpec
+import dev.oxikt.caldav_bridge.AttendeeEdit
+import dev.oxikt.caldav_bridge.AttendeeEntry
+import dev.oxikt.caldav_bridge.AttendeesChange
+import dev.oxikt.caldav_bridge.CaldavException
+import dev.oxikt.caldav_bridge.CalendarEdit
+import dev.oxikt.caldav_bridge.ClassificationChange
+import dev.oxikt.caldav_bridge.ColorChange
+import dev.oxikt.caldav_bridge.DateListChange
+import dev.oxikt.caldav_bridge.DateListLine
+import dev.oxikt.caldav_bridge.EventContentEntry
+import dev.oxikt.caldav_bridge.EventEdit
+import dev.oxikt.caldav_bridge.EventEntry
+import dev.oxikt.caldav_bridge.EventOverrideEntry
+import dev.oxikt.caldav_bridge.IcalDateValueEntry
+import dev.oxikt.caldav_bridge.IcalDateValueKind
+import dev.oxikt.caldav_bridge.ImportCleanup
+import dev.oxikt.caldav_bridge.ImportedEvent
+import dev.oxikt.caldav_bridge.InfomaniakAttachEntry
+import dev.oxikt.caldav_bridge.NameChange
+import dev.oxikt.caldav_bridge.OccurrenceSlot
+import dev.oxikt.caldav_bridge.OrganizerChange
+import dev.oxikt.caldav_bridge.OrganizerEntry
+import dev.oxikt.caldav_bridge.OverrideRemoval
+import dev.oxikt.caldav_bridge.RecurrenceChange
+import dev.oxikt.caldav_bridge.RecurrenceIdSpec
+import dev.oxikt.caldav_bridge.ReplyScope
+import dev.oxikt.caldav_bridge.VTimeZoneSpec
+import dev.oxikt.caldav_bridge.VeventSeed
+import dev.oxikt.caldav_bridge.AlarmEdit as RustAlarmEdit
+import dev.oxikt.caldav_bridge.AlarmsChange as RustAlarmsChange
+import dev.oxikt.caldav_bridge.DavAccount as RustDavAccount
+import dev.oxikt.caldav_bridge.buildEventIcs as rustBuildEventIcs
+import dev.oxikt.caldav_bridge.calendarMultiget as rustCalendarMultiget
+import dev.oxikt.caldav_bridge.calendarQueryTimerange as rustCalendarQueryTimerange
+import dev.oxikt.caldav_bridge.calendarQueryTimerangeRefs as rustCalendarQueryTimerangeRefs
+import dev.oxikt.caldav_bridge.createEvent as rustCreateEvent
+import dev.oxikt.caldav_bridge.deleteEvent as rustDeleteEvent
+import dev.oxikt.caldav_bridge.discover as rustDiscover
+import dev.oxikt.caldav_bridge.importEvent as rustImportEvent
+import dev.oxikt.caldav_bridge.patchEventIcs as rustPatchEventIcs
+import dev.oxikt.caldav_bridge.prepareImportIcs as rustPrepareImportIcs
+import dev.oxikt.caldav_bridge.setParticipationStatus as rustSetParticipationStatus
+import dev.oxikt.caldav_bridge.splitIcs as rustSplitIcs
+import dev.oxikt.caldav_bridge.syncCollection as rustSyncCollection
+import dev.oxikt.caldav_bridge.updateCalendar as rustUpdateCalendar
+import dev.oxikt.caldav_bridge.updateEvent as rustUpdateEvent
+import dev.oxikt.caldav_bridge.upsertOverrideVevent as rustUpsertOverrideVevent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import uniffi.caldav_bridge.AlarmEntry
-import uniffi.caldav_bridge.AlarmRepetitionSpec
-import uniffi.caldav_bridge.AttendeeEdit
-import uniffi.caldav_bridge.AttendeeEntry
-import uniffi.caldav_bridge.AttendeesChange
-import uniffi.caldav_bridge.CaldavException
-import uniffi.caldav_bridge.CalendarEdit
-import uniffi.caldav_bridge.ClassificationChange
-import uniffi.caldav_bridge.ColorChange
-import uniffi.caldav_bridge.DateListChange
-import uniffi.caldav_bridge.DateListLine
-import uniffi.caldav_bridge.EventContentEntry
-import uniffi.caldav_bridge.EventEdit
-import uniffi.caldav_bridge.EventEntry
-import uniffi.caldav_bridge.EventOverrideEntry
-import uniffi.caldav_bridge.IcalDateValueEntry
-import uniffi.caldav_bridge.IcalDateValueKind
-import uniffi.caldav_bridge.ImportCleanup
-import uniffi.caldav_bridge.ImportedEvent
-import uniffi.caldav_bridge.InfomaniakAttachEntry
-import uniffi.caldav_bridge.NameChange
-import uniffi.caldav_bridge.OccurrenceSlot
-import uniffi.caldav_bridge.OrganizerChange
-import uniffi.caldav_bridge.OrganizerEntry
-import uniffi.caldav_bridge.OverrideRemoval
-import uniffi.caldav_bridge.RecurrenceChange
-import uniffi.caldav_bridge.RecurrenceIdSpec
-import uniffi.caldav_bridge.ReplyScope
-import uniffi.caldav_bridge.VTimeZoneSpec
-import uniffi.caldav_bridge.VeventSeed
-import uniffi.caldav_bridge.AlarmEdit as RustAlarmEdit
-import uniffi.caldav_bridge.AlarmsChange as RustAlarmsChange
-import uniffi.caldav_bridge.DavAccount as RustDavAccount
-import uniffi.caldav_bridge.buildEventIcs as rustBuildEventIcs
-import uniffi.caldav_bridge.calendarMultiget as rustCalendarMultiget
-import uniffi.caldav_bridge.calendarQueryTimerange as rustCalendarQueryTimerange
-import uniffi.caldav_bridge.calendarQueryTimerangeRefs as rustCalendarQueryTimerangeRefs
-import uniffi.caldav_bridge.createEvent as rustCreateEvent
-import uniffi.caldav_bridge.deleteEvent as rustDeleteEvent
-import uniffi.caldav_bridge.discover as rustDiscover
-import uniffi.caldav_bridge.importEvent as rustImportEvent
-import uniffi.caldav_bridge.patchEventIcs as rustPatchEventIcs
-import uniffi.caldav_bridge.prepareImportIcs as rustPrepareImportIcs
-import uniffi.caldav_bridge.setParticipationStatus as rustSetParticipationStatus
-import uniffi.caldav_bridge.splitIcs as rustSplitIcs
-import uniffi.caldav_bridge.syncCollection as rustSyncCollection
-import uniffi.caldav_bridge.updateCalendar as rustUpdateCalendar
-import uniffi.caldav_bridge.updateEvent as rustUpdateEvent
-import uniffi.caldav_bridge.upsertOverrideVevent as rustUpsertOverrideVevent
 
 /**
  * Typed CalDAV client backed by Rust — lives entirely in commonMain.

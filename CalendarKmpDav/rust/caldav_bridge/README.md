@@ -21,7 +21,7 @@ rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin \
 
 ## Build
 
-No manual build step required. The `ch.ubique.uniffi.plugin` Gradle plugin handles everything:
+No manual build step required. The `dev.oxikt.gradle.plugin` Gradle plugin handles everything:
 
 ```bash
 # From the multiplatform-calendar root:
@@ -39,7 +39,7 @@ Kotlin/Swift (commonMain)
     │
     ├── RustCaldavBridge : CalendarSyncRemoteSource   ← our mapping layer (val, no backticks)
     │       │
-    │       └── uniffi.caldav_bridge.*      ← auto-generated UniFFI bindings (expect/actual)
+    │       └── dev.oxikt.caldav_bridge.*   ← auto-generated UniFFI bindings (expect/actual)
     │
     └── Rust lib.rs                         ← thin wrapper
             ├── fast-dav-rs (CalDAV HTTP)

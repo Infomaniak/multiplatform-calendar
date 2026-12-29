@@ -17,7 +17,7 @@
  */
 package com.infomaniak.multiplatform_calendar.data.remote.caldav
 
-import uniffi.caldav_bridge.CaldavException
+import dev.oxikt.caldav_bridge.CaldavException
 
 /** Exception raised when the Rust bridge reports an error. */
 open class CaldavBridgeException(

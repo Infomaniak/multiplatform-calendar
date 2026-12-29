@@ -362,7 +362,7 @@ Before you begin, ensure you have met the following requirements:
 - You are using a Linux, macOS, or Windows machine.
 - You have installed Java Development Kit (JDK) 21 or later.
 - You have Android Studio installed.
-- **NDK 30.0.14904198 or newer**: required for the 16 KB page size alignment Android 15+ mandates. Nothing to do manually:
+- **NDK 30.0.16248370 or newer**: required for the 16 KB page size alignment Android 15+ mandates. Nothing to do manually:
   the `ensure-ndk-version` convention plugin reuses any newer installed NDK and otherwise downloads this one through
   `sdkmanager`. See [NDK handling](#ndk-handling).
 - You have [Rust](https://rustup.rs/) installed with cross-compilation targets:
@@ -406,7 +406,7 @@ The `ensure-ndk-version` convention plugin (`build-logic/plugins/.../ndk`) close
 
 ```kotlin
 ensureNdkVersion {
-    minimumVersion = "30.0.14904198"
+    minimumVersion = "30.0.16248370"
 }
 
 cargo {
@@ -457,12 +457,19 @@ The Rust artifacts are **huge in debug and small in release** — always compare
 
 | Artifact                         | Debug     | Release        |
 |----------------------------------|-----------|----------------|
-| Android `.so` (per ABI, shipped) | ~66–77 MB | **~3.4–4.9 MB** |
+| Android `.so` (per ABI, shipped) | ~66–77 MB | **~3.7–5.4 MB** |
 | Apple `.a` (per slice)           | ~140 MB   | **~14 MB**     |
 
 The `.a` static archive is **never shipped**: only the linked, stripped `.so` (Android) or the framework binary (Apple) goes
-into the app. The release profile (`lto`, `opt-level = "s"`, `strip`) is configured in
+into the app. The release profile (`lto`, `codegen-units = 1`, `opt-level = "s"`, `strip`) is configured in
 `CalendarKmpDav/rust/caldav_bridge/Cargo.toml`.
+
+The crate's `Cargo.lock` is committed, so every build resolves the same Rust dependencies. To update it, run this in
+`CalendarKmpDav/rust/caldav_bridge`, which skips releases that require a newer `rustc` than yours:
+
+```bash
+CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback cargo update
+```
 
 > ⚠️ Do **not** set `panic = "abort"`: UniFFI relies on catching Rust panics to convert them into FFI errors; aborting would
 > crash the app instead.

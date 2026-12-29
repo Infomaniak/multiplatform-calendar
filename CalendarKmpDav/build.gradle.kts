@@ -22,7 +22,6 @@ plugins {
     alias(kmpCalendar.plugins.ensureNdkVersion)
     alias(kmpCalendar.plugins.kotlin.multiplatform)
     alias(kmpCalendar.plugins.kotlin.serialization)
-    alias(kmpCalendar.plugins.ksp)
     alias(kmpCalendar.plugins.metro)
     alias(kmpCalendar.plugins.oxikt)
     id("infomaniak.publishPlugin")
@@ -86,18 +85,5 @@ kotlin {
                 implementation(kotlin("test"))
             }
         }
-    }
-}
-
-// Ensure KSP tasks depend on UniFFI binding generation
-tasks.configureEach {
-    if (name.startsWith("ksp") && name.contains("Kotlin")) {
-        dependsOn(tasks.named("buildBindings"))
-    }
-}
-// Ensure native compilation runs after KSP (Metro code generation)
-listOf("IosArm64", "IosSimulatorArm64", "MacosArm64").forEach { target ->
-    tasks.matching { it.name == "compileKotlin$target" }.configureEach {
-        dependsOn("kspKotlin$target")
     }
 }

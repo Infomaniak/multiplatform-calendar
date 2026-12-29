@@ -21,6 +21,7 @@ tokio = { version = "1", features = ["macros", "rt", "net", "io-util"] }
 
 [profile.release]
 lto = true
+codegen-units = 1
 opt-level = "s"
 # Strip everything: the bindings are generated from a separate host library built by
 # `buildLibraryForBindings`, so the shipped per-target artifacts don't need their symbol table.
